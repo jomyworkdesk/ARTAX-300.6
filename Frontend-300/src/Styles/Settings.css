@@ -1,0 +1,5 @@
+/* Settings page styles */
+.settings-tab:hover:not(.active) {
+  background-color: var(--bg-surface-hover);
+  color: var(--text-primary) !important;
+}
