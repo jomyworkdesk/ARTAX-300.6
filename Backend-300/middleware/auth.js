@@ -14,7 +14,9 @@ const authMiddleware = (req, res, next) => {
         req.session = {
             AgentId: decoded.AgentId || null,
             UserName: decoded.UserName || null,
-            SessionId: decoded.SessionId || null
+            RoleId: decoded.RoleId || null,
+            SessionId: decoded.SessionId || null,
+            DatabaseName: decoded.DatabaseName || null
         };
         next();
     } catch (error) {

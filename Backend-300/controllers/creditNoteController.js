@@ -1,6 +1,7 @@
 const creditNoteService = require("../services/creditNoteService");
 const taxillaService = require("../services/taxillaService");
 const creditNoteSendService = require("../services/creditNoteSendService");
+const configureService = require("../services/configureService");
 
 const getCreditNotesXml = async (req, res) => {
     try {
@@ -10,7 +11,7 @@ const getCreditNotesXml = async (req, res) => {
         return res.send(xml);
     } catch (error) {
         console.error(error);
-        return res.status(500).send(error.message);
+        return res.status(error.name === "InvoiceXmlValidationError" ? 400 : 500).send(error.message);
     }
 };
 
@@ -32,7 +33,7 @@ const getSelectedCreditNotesXml = async (req, res) => {
         res.set("Content-Disposition", 'attachment; filename="selected-credit-notes.xml"');
         return res.send(xml);
     } catch (error) {
-        return res.status(500).send(error.message);
+        return res.status(error.name === "InvoiceXmlValidationError" ? 400 : 500).send(error.message);
     }
 };
 
@@ -47,7 +48,7 @@ const getSingleCreditNoteXml = async (req, res) => {
         );
         return res.send(xml);
     } catch (error) {
-        return res.status(500).send(error.message);
+        return res.status(error.name === "InvoiceXmlValidationError" ? 400 : 500).send(error.message);
     }
 };
 
@@ -64,6 +65,8 @@ const sendSelectedCreditNotes = async (req, res) => {
             });
         }
 
+        await configureService.ensureCanSend();
+
         const result = await creditNoteSendService.sendCreditNotesSequentially({
             invoiceNumbers,
             createdBy: taxillaService.getCreatedBy(req.session, req.user)
@@ -79,7 +82,8 @@ const sendSelectedCreditNotes = async (req, res) => {
                 : `${result.sentCount} credit note(s) sent, ${result.failedCount} failed`
         });
     } catch (error) {
-        return res.status(500).json({
+        const statusCode = error.statusCode || (error.name === "InvoiceXmlValidationError" ? 400 : 500);
+        return res.status(statusCode).json({
             success: false,
             message: error.message || "Failed to send credit note XML"
         });
@@ -89,6 +93,8 @@ const sendSelectedCreditNotes = async (req, res) => {
 const sendSingleCreditNote = async (req, res) => {
     try {
         const invoiceNumber = req.params.invNumber;
+        await configureService.ensureCanSend();
+
         const result = await creditNoteSendService.sendCreditNote({
             invoiceNumber,
             createdBy: taxillaService.getCreatedBy(req.session, req.user),
@@ -101,7 +107,8 @@ const sendSingleCreditNote = async (req, res) => {
                 `Credit note ${invoiceNumber} sent to Taxilla successfully`
         });
     } catch (error) {
-        return res.status(500).json({
+        const statusCode = error.statusCode || (error.name === "InvoiceXmlValidationError" ? 400 : 500);
+        return res.status(statusCode).json({
             success: false,
             message: error.message || "Failed to send credit note XML"
         });
@@ -144,6 +151,108 @@ const getCreditNoteDetails = async (req, res) => {
     }
 };
 
+const getCreditNoteOutDocument = async (req, res) => {
+    try {
+        const outDocument = await creditNoteService.getCreditNoteOutDocument(
+            req.params.invNumber
+        );
+        return res.json(outDocument || {});
+    } catch (error) {
+        return res.status(error.statusCode || 500).json({
+            success: false,
+            message: error.message || "Failed to load credit note supporting document"
+        });
+    }
+};
+
+const getCreditNoteOutDocumentAttachment = async (req, res) => {
+    try {
+        const attachment = await creditNoteService.getCreditNoteOutDocumentAttachment(
+            req.params.invNumber
+        );
+
+        if (!attachment) {
+            return res.status(404).json({
+                success: false,
+                message: "Attached document was not found"
+            });
+        }
+
+        const safeFilename = String(attachment.filename || "attachment")
+            .replace(/[\r\n"]/g, "");
+        const disposition = req.query?.disposition === "attachment"
+            ? "attachment"
+            : "inline";
+
+        res.set("Content-Type", attachment.mimeCode || "application/octet-stream");
+        res.set("Content-Disposition", `${disposition}; filename="${safeFilename}"`);
+        return res.send(attachment.content);
+    } catch (error) {
+        return res.status(error.statusCode || 500).json({
+            success: false,
+            message: error.message || "Failed to load credit note attachment"
+        });
+    }
+};
+
+const getCreditNoteOutDocumentOptions = async (req, res) => {
+    try {
+        const options = await creditNoteService.getCreditNoteOutDocumentOptions();
+        return res.json({
+            success: true,
+            data: options
+        });
+    } catch (error) {
+        return res.status(error.statusCode || 500).json({
+            success: false,
+            message: error.message || "Failed to load credit note supporting document options"
+        });
+    }
+};
+
+const saveCreditNoteOutDocument = async (req, res) => {
+    try {
+        const outDocument = await creditNoteService.saveCreditNoteOutDocument(
+            req.params.invNumber,
+            req.body || {}
+        );
+
+        return res.json({
+            success: true,
+            message: "Supporting document saved successfully",
+            data: outDocument
+        });
+    } catch (error) {
+        return res.status(error.statusCode || 500).json({
+            success: false,
+            message: error.message || "Failed to save credit note supporting document"
+        });
+    }
+};
+
+const getOutboundTransactions = async (req, res) => {
+    try {
+        const transactions = await creditNoteService.getOutboundTransactions(
+            req.params.instanceIdentifier
+        );
+        return res.json(transactions);
+    } catch (error) {
+        return res.status(500).json({ message: error.message });
+    }
+};
+
+const getOutboundTransactionXml = async (req, res) => {
+    try {
+        const xml = await creditNoteService.getOutboundTransactionXml(
+            req.params.transactionId,
+            taxillaService.getCreatedBy(req.session, req.user)
+        );
+        return res.json({ xml });
+    } catch (error) {
+        return res.status(500).json({ message: error.message });
+    }
+};
+
 module.exports = {
     getCreditNotesXml,
     getSelectedCreditNotesXml,
@@ -152,5 +261,11 @@ module.exports = {
     sendSingleCreditNote,
     getDashboard,
     getCreditNotes,
-    getCreditNoteDetails
+    getCreditNoteDetails,
+    getCreditNoteOutDocument,
+    getCreditNoteOutDocumentAttachment,
+    getCreditNoteOutDocumentOptions,
+    saveCreditNoteOutDocument,
+    getOutboundTransactions,
+    getOutboundTransactionXml
 };

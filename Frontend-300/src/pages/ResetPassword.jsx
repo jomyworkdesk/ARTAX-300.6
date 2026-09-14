@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Lock, RefreshCw, UserCheck, ShieldCheck, X } from 'lucide-react';
 import { useSnackbar } from '../components/Snackbar';
-import { apiUrl } from '../config/api';
+import { API_BASE_URL, apiFetch } from '../services/apiService';
 import '../Styles/Login.css';
 
 const ResetPassword = () => {
@@ -10,8 +10,8 @@ const ResetPassword = () => {
   const snackbar = useSnackbar();
 
   const [username, setUsername] = useState('');
-  const [audtorg, setAudtorg] = useState('');
-  const [coname, setConame] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [displayName, setDisplayName] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -46,7 +46,7 @@ const ResetPassword = () => {
     setIsIdentityVerified(false);
     setNewPassword('');
     setConfirmNewPassword('');
-  }, [username, audtorg, coname]);
+  }, [username, firstName, displayName]);
 
   const showToast = (type, message) => {
     setToast({ type, message });
@@ -55,22 +55,23 @@ const ResetPassword = () => {
   const handleVerifyDetails = async () => {
     setToast(null);
 
-    if (!username.trim() || !audtorg.trim() || !coname.trim()) {
-      showToast('error', 'Enter username, Database ID and company name to continue');
+    if (!username.trim() || !firstName.trim() || !displayName.trim()) {
+      showToast('error', 'Enter username, first name and display name to continue');
       return;
     }
 
     setIsVerifying(true);
     try {
-      const response = await fetch(apiUrl('/api/validate-reset-details'), {
+      const response = await apiFetch(`${API_BASE_URL}/validate-reset-details`, {
         method: 'POST',
+        auth: false,
         headers: {
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
           UserName: username,
-          AUDTORG: audtorg,
-          CONAME: coname
+          FirstName: firstName,
+          DisplayName: displayName
         })
       });
 
@@ -110,15 +111,16 @@ const ResetPassword = () => {
 
     setIsLoading(true);
     try {
-      const response = await fetch(apiUrl('/api/reset-password'), {
+      const response = await apiFetch(`${API_BASE_URL}/reset-password`, {
         method: 'POST',
+        auth: false,
         headers: {
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
           UserName: username,
-          AUDTORG: audtorg,
-          CONAME: coname,
+          FirstName: firstName,
+          DisplayName: displayName,
           Password: newPassword
         })
       });
@@ -143,7 +145,7 @@ const ResetPassword = () => {
         <div className="branding-content">
           <h1 className="branding-title">Security Center</h1>
           <p className="branding-description">
-            Securely maintain your access to the ARTAX-300 system. Update your credentials regularly to ensure the safety of your data.
+            Securely maintain your access to the ARTAX system. Update your credentials regularly to ensure the safety of your data.
           </p>
         </div>
 
@@ -168,7 +170,7 @@ const ResetPassword = () => {
       <div className="login-form-panel" style={{ padding: '20px 40px' }}>
         <div className="login-form-wrapper">
           <div className="login-header">
-            <img src="/logo1.png" alt="ARTAX-300" className="login-logo" />
+            <img src="/logo1.png" alt="ARTAX" className="login-logo" />
             <h2 className="login-title">Reset Password</h2>
           </div>
 
@@ -207,15 +209,15 @@ const ResetPassword = () => {
               }}
             >
               <div className="form-group">
-                <label htmlFor="audtorg">Database ID</label>
+                <label htmlFor="firstName">First Name</label>
                 <div className="input-with-icon">
                   <UserCheck size={18} className="input-icon" />
                   <input
                     type="text"
-                    id="audtorg"
-                    placeholder="Database ID"
-                    value={audtorg}
-                    onChange={(e) => setAudtorg(e.target.value)}
+                    id="firstName"
+                    placeholder="First name"
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
                     disabled={isLoading}
                     required
                   />
@@ -223,15 +225,15 @@ const ResetPassword = () => {
               </div>
 
               <div className="form-group">
-                <label htmlFor="coname">Company Name</label>
+                <label htmlFor="displayName">Display Name</label>
                 <div className="input-with-icon">
                   <UserCheck size={18} className="input-icon" />
                   <input
                     type="text"
-                    id="coname"
-                    placeholder="Company Name"
-                    value={coname}
-                    onChange={(e) => setConame(e.target.value)}
+                    id="displayName"
+                    placeholder="Display Name"
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
                     disabled={isLoading}
                     required
                   />

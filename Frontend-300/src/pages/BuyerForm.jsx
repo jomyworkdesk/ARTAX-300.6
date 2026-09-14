@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import Select from 'react-select';
 import { useSnackbar } from '../components/Snackbar';
 import { useValidations } from '../utils/useValidations';
@@ -10,9 +11,7 @@ const initialFormData = {
   idCust: '',
   buyerName: '',
   electronicAddress: '',
-  electronicSchemeIdentifier: null,
   buyerIdentifier: '',
-  schemeIdentifier: null,
   legalRegistrationIdentifier: '',
   legalSchemeIdentifier: null,
   vatIdentifier: '',
@@ -55,6 +54,13 @@ const findOption = (options, value) => {
   return options.find((option) => String(option.value) === String(value)) || null;
 };
 
+const legalRegistrationTypeValues = {
+  TL: 'Commercial/Trade license',
+  EID: 'Emirates ID',
+  PAS: 'Passport',
+  CD: 'Cabinet Decision'
+};
+
 const getLegalRegistrationTypeKey = (option) => {
   const text = `${option?.label || ''} ${option?.value || ''}`.toLowerCase();
   if (text.includes('trade') || text.includes('license') || text.includes('tl')) return 'TL';
@@ -64,6 +70,32 @@ const getLegalRegistrationTypeKey = (option) => {
   return '';
 };
 
+const findLegalRegistrationTypeOption = (options, value) => {
+  const directMatch = findOption(options, value);
+  if (directMatch) return directMatch;
+
+  const expectedValue = legalRegistrationTypeValues[value];
+  return expectedValue ? findOption(options, expectedValue) : null;
+};
+
+const getLegalRegistrationTypeValue = (option) =>
+  option ? getLegalRegistrationTypeKey(option) || option.value : null;
+
+const normalizeLegalRegistrationTypeOptions = (options) =>
+  options.map((option) => {
+    const code = getLegalRegistrationTypeKey(option) || option.value;
+    return {
+      ...option,
+      value: code,
+      label: legalRegistrationTypeValues[code] || option.label
+    };
+  });
+
+const normalizeDropdownOptions = (options) => ({
+  ...options,
+  legalRegistrationTypes: normalizeLegalRegistrationTypeOptions(options.legalRegistrationTypes || [])
+});
+
 const mapBuyerToForm = (buyer, options) => {
   if (!buyer) return initialFormData;
   return {
@@ -71,10 +103,8 @@ const mapBuyerToForm = (buyer, options) => {
     id: buyer.id,
     idCust: buyer.idCust || buyer.id || '',
     buyerName: buyer.buyerName || '',
-    electronicAddress: buyer.electronicAddress || '', 
-    electronicSchemeIdentifier: findOption(options.electronicSchemeIdentifiers, buyer.electronicSchemeIdentifier),
+    electronicAddress: buyer.electronicAddress || '',
     buyerIdentifier: buyer.buyerIdentifier || '',
-    schemeIdentifier: findOption(options.schemeIdentifiers, buyer.schemeIdentifier),
     legalRegistrationIdentifier: buyer.legalRegistrationIdentifier || '',
     legalSchemeIdentifier: findOption(options.legalSchemeIdentifiers, buyer.legalSchemeIdentifier),
     vatIdentifier: buyer.vatIdentifier || '',
@@ -86,7 +116,7 @@ const mapBuyerToForm = (buyer, options) => {
     countrySubdivision: findOption(options.countrySubdivisions, buyer.countrySubdivision),
     postCode: buyer.postCode || '',
     countryCode: findOption(options.countryCodes, buyer.countryCode),
-    legalRegistrationType: findOption(options.legalRegistrationTypes, buyer.legalRegistrationType),
+    legalRegistrationType: findLegalRegistrationTypeOption(options.legalRegistrationTypes, buyer.legalRegistrationType),
     commercialTradeLicense: buyer.commercialTradeLicense || '',
     authorityName: buyer.authorityName || '',
     emiratesId: buyer.emiratesId || '',
@@ -100,22 +130,24 @@ const mapBuyerToForm = (buyer, options) => {
 };
 
 const BuyerForm = ({ buyer = null, onSave, onCancel }) => {
+  const navigate = useNavigate();
+  const { idCust: routeIdCust } = useParams();
   const snackbar = useSnackbar();
   const snackbarRef = useRef(snackbar);
   snackbarRef.current = snackbar;
   const validations = useValidations(snackbar);
-  
+
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [dropdownOptions, setDropdownOptions] = useState(emptyDropdownOptions);
   const [savedFormData, setSavedFormData] = useState(() => mapBuyerToForm(buyer, emptyDropdownOptions));
   const [formData, setFormData] = useState(() => mapBuyerToForm(buyer, emptyDropdownOptions));
-  
+
   const legalRegistrationTypeKey = getLegalRegistrationTypeKey(formData.legalRegistrationType);
 
   const fetchBuyerDetails = useCallback(async () => {
-    const idCust = buyer?.idCust || buyer?.id;
+    const idCust = buyer?.idCust || buyer?.id || routeIdCust;
     if (!idCust) return;
 
     setIsLoading(true);
@@ -127,7 +159,7 @@ const BuyerForm = ({ buyer = null, onSave, onCancel }) => {
         throw new Error(result.message || 'Failed to load buyer details');
       }
 
-      const options = { ...emptyDropdownOptions, ...(result.data?.options || {}) };
+      const options = normalizeDropdownOptions({ ...emptyDropdownOptions, ...(result.data?.options || {}) });
       const nextFormData = mapBuyerToForm(result.data?.buyer, options);
       setDropdownOptions(options);
       setFormData(nextFormData);
@@ -139,7 +171,15 @@ const BuyerForm = ({ buyer = null, onSave, onCancel }) => {
     } finally {
       setIsLoading(false);
     }
-  }, [buyer]);
+  }, [buyer, routeIdCust]);
+
+  const handleBackToList = () => {
+    if (onCancel) {
+      onCancel();
+      return;
+    }
+    navigate('/configure/buyer');
+  };
 
   useEffect(() => {
     fetchBuyerDetails();
@@ -197,15 +237,13 @@ const BuyerForm = ({ buyer = null, onSave, onCancel }) => {
           contactNumber: formData.contactNumber,
           contactEmail: formData.contactEmail,
           electronicAddress: formData.electronicAddress,
-          electronicSchemeIdentifier: formData.electronicSchemeIdentifier?.value ?? null,
           buyerIdentifier: formData.buyerIdentifier,
-          schemeIdentifier: formData.schemeIdentifier?.value ?? null,
           legalRegistrationIdentifier: formData.legalRegistrationIdentifier,
           legalSchemeIdentifier: formData.legalSchemeIdentifier?.value ?? null,
           vatIdentifier: formData.vatIdentifier,
           countrySubdivision: formData.countrySubdivision?.value ?? null,
           countryCode: formData.countryCode?.value ?? null,
-          legalRegistrationType: formData.legalRegistrationType?.value ?? null,
+          legalRegistrationType: getLegalRegistrationTypeValue(formData.legalRegistrationType),
           commercialTradeLicense: formData.commercialTradeLicense,
           authorityName: formData.authorityName,
           emiratesId: formData.emiratesId,
@@ -220,7 +258,7 @@ const BuyerForm = ({ buyer = null, onSave, onCancel }) => {
         throw new Error(result.message || 'Failed to save buyer details');
       }
 
-      const options = { ...emptyDropdownOptions, ...(result.data?.options || dropdownOptions) };
+      const options = normalizeDropdownOptions({ ...emptyDropdownOptions, ...(result.data?.options || dropdownOptions) });
       const savedData = mapBuyerToForm(result.data?.buyer, options);
       setDropdownOptions(options);
       setFormData(savedData);
@@ -229,7 +267,7 @@ const BuyerForm = ({ buyer = null, onSave, onCancel }) => {
       if (onSave) {
         onSave(savedData);
       }
-      
+
       setIsEditing(false);
       snackbar.success('Buyer details updated successfully!');
     } catch (error) {
@@ -288,10 +326,10 @@ const BuyerForm = ({ buyer = null, onSave, onCancel }) => {
               Edit Details
             </button>
           )}
-          <button 
+          <button
             type="button"
-            className="btn-cancel" 
-            onClick={onCancel} 
+            className="btn-cancel"
+            onClick={handleBackToList}
             style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '8px 16px', margin: 0 }}
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
@@ -310,10 +348,10 @@ const BuyerForm = ({ buyer = null, onSave, onCancel }) => {
               <label>Buyer Name <span className="required">*</span></label>
               <input type="text" name="buyerName" value={formData.buyerName} onChange={handleInputChange} placeholder="Enter Buyer Name" className="form-input" disabled={!isEditing} />
             </div>
-            <div className="form-group">
+            {/* <div className="form-group">
               <label>Buyer Trading Name</label>
               <input type="text" name="tradingName" value={formData.tradingName} onChange={handleInputChange} placeholder="Enter Trading Name" className="form-input" disabled={!isEditing} />
-            </div>
+            </div> */}
             <div className="form-group">
               <label>VAT Identifier</label>
               <input type="text" name="vatIdentifier" value={formData.vatIdentifier} onChange={handleInputChange} placeholder="Enter VAT Identifier" className="form-input" disabled={!isEditing} />
@@ -329,24 +367,19 @@ const BuyerForm = ({ buyer = null, onSave, onCancel }) => {
               <label>Buyer Identifier</label>
               <input type="text" name="buyerIdentifier" value={formData.buyerIdentifier} onChange={handleInputChange} placeholder="Enter Buyer Identifier" className="form-input" disabled={!isEditing} />
             </div>
-            <div className="form-group">
-              <label>Buyer Scheme Identifier</label>
-              <Select options={dropdownOptions.schemeIdentifiers} value={formData.schemeIdentifier} onChange={(opt) => handleSelectChange('schemeIdentifier', opt)} styles={selectStyles} placeholder="Select Scheme Identifier" isClearable isSearchable isDisabled={!isEditing} />
-            </div>
+
             <div className="form-group">
               <label>Electronic Address</label>
               <input type="text" name="electronicAddress" value={formData.electronicAddress} onChange={handleInputChange} placeholder="Enter Electronic Address" className="form-input" disabled={!isEditing} />
             </div>
-            <div className="form-group">
-              <label>Electronic Scheme Identifier</label>
-              <Select options={dropdownOptions.electronicSchemeIdentifiers} value={formData.electronicSchemeIdentifier} onChange={(opt) => handleSelectChange('electronicSchemeIdentifier', opt)} styles={selectStyles} placeholder="Select Electronic Scheme" isClearable isSearchable isDisabled={!isEditing} />
-            </div>
+
             <div className="form-group">
               <label>Legal Registration Identifier</label>
               <input type="text" name="legalRegistrationIdentifier" value={formData.legalRegistrationIdentifier} onChange={handleInputChange} placeholder="Enter Legal Identifier" className="form-input" disabled={!isEditing} />
             </div>
+
             <div className="form-group">
-              <label>Legal Scheme Identifier</label>
+              <label>Scheme Identifier</label>
               <Select options={dropdownOptions.legalSchemeIdentifiers} value={formData.legalSchemeIdentifier} onChange={(opt) => handleSelectChange('legalSchemeIdentifier', opt)} styles={selectStyles} placeholder="Select Legal Scheme" isClearable isSearchable isDisabled={!isEditing} />
             </div>
 

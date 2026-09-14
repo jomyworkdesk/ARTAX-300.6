@@ -1,5 +1,21 @@
 const db = require("../db");
 
+const getDbClient = (databaseName) => (
+    databaseName ? db.forDatabase(databaseName) : db
+);
+
+const getDatabaseNames = async () => db.getDatabaseNames();
+
+const getClientRefCode = async () => {
+    const result = await db.query`
+        SELECT TOP (1) [RefCode]
+        FROM [E_config]
+        ORDER BY [id]
+    `;
+
+    return result[0]?.RefCode || null;
+};
+
 /**
  * Find an agent by their agent name (legacy authentication)
  */
@@ -15,8 +31,9 @@ const findAgentByName = async (cAgentName) => {
 /**
  * Get all active agents without web login (for signup)
  */
-const getActiveAgentsWithoutWebLogin = async () => {
-    const result = await db.query`
+const getActiveAgentsWithoutWebLogin = async (databaseName) => {
+    const client = getDbClient(databaseName);
+    const result = await client.query`
         SELECT
             A.[idAgents],
             A.[cAgentName] as UserName
@@ -32,8 +49,9 @@ const getActiveAgentsWithoutWebLogin = async () => {
 /**
  * Check if a web login already exists
  */
-const findWebLoginByAgentIdOrUserName = async ({ AgentId, UserName }) => {
-    const result = await db.query`
+const findWebLoginByAgentIdOrUserName = async ({ AgentId, UserName, DatabaseName }) => {
+    const client = getDbClient(DatabaseName);
+    const result = await client.query`
         SELECT TOP 1 [AutoIndex]
         FROM [E_WebLogin]
         WHERE [AgentId] = ${AgentId} OR [UserName] = ${UserName}
@@ -42,21 +60,11 @@ const findWebLoginByAgentIdOrUserName = async ({ AgentId, UserName }) => {
 };
 
 /**
- * Get the next available web login agent id
- */
-const getNextWebLoginAgentId = async () => {
-    const result = await db.query`
-        SELECT ISNULL(MAX([AgentId]), 0) + 1 AS AgentId
-        FROM [E_WebLogin]
-    `;
-    return result[0]?.AgentId || 1;
-};
-
-/**
  * Create a new web login (signup)
  */
-const createWebLogin = async ({ AgentId, UserName, hashedPassword }) => {
-    const result = await db.query`
+const createWebLogin = async ({ AgentId, UserName, hashedPassword, DatabaseName }) => {
+    const client = getDbClient(DatabaseName);
+    const result = await client.query`
         INSERT INTO [E_WebLogin]
         (
             [AgentId],
@@ -82,18 +90,44 @@ const createWebLogin = async ({ AgentId, UserName, hashedPassword }) => {
 /**
  * Find an active web login by username
  */
-const findActiveWebLoginByUserName = async (UserName) => {
-    const result = await db.query`
+const findActiveWebLoginByUserName = async (UserName, DatabaseName) => {
+    const client = getDbClient(DatabaseName);
+    const result = await client.query`
         SELECT
             [AgentId],
             [UserName],
             [Password],
-            [IsActive]
+            [IsActive],
+            [RoleId]
         FROM [E_WebLogin]
         WHERE [UserName] = ${UserName}
           AND [IsActive] = 1
     `;
     return result[0] || null;
+};
+
+/**
+ * Get active pages available to a user's role.
+ */
+const getPagesByRoleId = async ({ RoleId, DatabaseName }) => {
+    const client = getDbClient(DatabaseName);
+    const result = await client.query`
+        SELECT
+            p.[PageId],
+            p.[PageName],
+            p.[MenuText],
+            p.[Route],
+            p.[SortOrder],
+            p.[IsActive]
+        FROM [E_RolePageAccess] rpa
+        INNER JOIN [E_Page] p
+            ON p.[PageId] = rpa.[PageId]
+        WHERE rpa.[RoleId] = ${RoleId}
+          AND rpa.[HasAccess] = 1
+          AND p.[IsActive] = 1
+        ORDER BY p.[SortOrder], p.[PageId]
+    `;
+    return result;
 };
 
 /**
@@ -182,7 +216,8 @@ const upsertWebLoginPassword = async ({ AgentId, UserName, hashedPassword }) => 
  * Insert a login log entry
  */
 const insertLoginLog = async (data) => {
-    const result = await db.query`
+    const client = getDbClient(data.DatabaseName);
+    const result = await client.query`
         INSERT INTO [dbo].[E_WebLogin_Log]
         (
             [AgentId],
@@ -223,9 +258,10 @@ const insertLoginLog = async (data) => {
 /**
  * Update logout time for a login log
  */
-const updateLogoutTime = async ({ LogID, SessionId, AgentId }) => {
+const updateLogoutTime = async ({ LogID, SessionId, AgentId, DatabaseName }) => {
+    const client = getDbClient(DatabaseName);
     if (LogID) {
-        const affected = await db.execute`
+        const affected = await client.execute`
             UPDATE [dbo].[E_WebLogin_Log]
             SET [LogoutDateTime] = GETDATE()
             WHERE [LogID] = ${LogID}
@@ -233,7 +269,7 @@ const updateLogoutTime = async ({ LogID, SessionId, AgentId }) => {
         return affected || 0;
     }
     if (AgentId) {
-        const affected = await db.execute`
+        const affected = await client.execute`
             UPDATE [dbo].[E_WebLogin_Log]
             SET [LogoutDateTime] = GETDATE()
             WHERE [SessionId] = ${SessionId}
@@ -241,7 +277,7 @@ const updateLogoutTime = async ({ LogID, SessionId, AgentId }) => {
         `;
         return affected || 0;
     }
-    const affected = await db.execute`
+    const affected = await client.execute`
         UPDATE [dbo].[E_WebLogin_Log]
         SET [LogoutDateTime] = GETDATE()
         WHERE [SessionId] = ${SessionId}
@@ -251,11 +287,13 @@ const updateLogoutTime = async ({ LogID, SessionId, AgentId }) => {
 
 module.exports = {
     findAgentByName,
+    getDatabaseNames,
+    getClientRefCode,
     getActiveAgentsWithoutWebLogin,
     findWebLoginByAgentIdOrUserName,
-    getNextWebLoginAgentId,
     createWebLogin,
     findActiveWebLoginByUserName,
+    getPagesByRoleId,
     findAgentByResetDetails,
     upsertWebLoginPassword,
     insertLoginLog,

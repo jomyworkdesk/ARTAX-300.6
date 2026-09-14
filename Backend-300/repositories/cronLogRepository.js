@@ -1,7 +1,8 @@
 const db = require("../db");
+const { resolveIdentifier } = require("../config/databaseSchema");
 
 let cronLogTableReady = false;
-const cronLogTableName = "e_invoice_cron_log";
+const cronLogTableName = resolveIdentifier("e_invoice_cron_log").replace(/'/g, "''");
 
 const normalizeText = (value) => {
     if (value === null || value === undefined || value === "") {

@@ -56,6 +56,13 @@ const findOption = (options, value) => {
   return options.find((option) => String(option.value) === String(value)) || null;
 };
 
+const legalRegistrationTypeValues = {
+  TL: 'Commercial/Trade license',
+  EID: 'Emirates ID',
+  PAS: 'Passport',
+  CD: 'Cabinet Decision'
+};
+
 const getLegalRegistrationTypeKey = (option) => {
   const text = `${option?.label || ''} ${option?.value || ''}`.toLowerCase();
 
@@ -66,6 +73,32 @@ const getLegalRegistrationTypeKey = (option) => {
 
   return '';
 };
+
+const findLegalRegistrationTypeOption = (options, value) => {
+  const directMatch = findOption(options, value);
+  if (directMatch) return directMatch;
+
+  const expectedValue = legalRegistrationTypeValues[value];
+  return expectedValue ? findOption(options, expectedValue) : null;
+};
+
+const getLegalRegistrationTypeValue = (option) =>
+  option ? getLegalRegistrationTypeKey(option) || option.value : null;
+
+const normalizeLegalRegistrationTypeOptions = (options) =>
+  options.map((option) => {
+    const code = getLegalRegistrationTypeKey(option) || option.value;
+    return {
+      ...option,
+      value: code,
+      label: legalRegistrationTypeValues[code] || option.label
+    };
+  });
+
+const normalizeDropdownOptions = (options) => ({
+  ...options,
+  legalRegistrationTypes: normalizeLegalRegistrationTypeOptions(options.legalRegistrationTypes || [])
+});
 
 const mapSellerToForm = (seller, options) => ({
   ...initialFormData,
@@ -87,7 +120,7 @@ const mapSellerToForm = (seller, options) => ({
   countrySubdivision: findOption(options.countrySubdivisions, seller?.countrySubdivision),
   postCode: seller?.postCode || '',
   countryCode: findOption(options.countryCodes, seller?.countryCode),
-  legalRegistrationType: findOption(options.legalRegistrationTypes, seller?.legalRegistrationType),
+  legalRegistrationType: findLegalRegistrationTypeOption(options.legalRegistrationTypes, seller?.legalRegistrationType),
   commercialTradeLicense: seller?.commercialTradeLicense || '',
   authorityName: seller?.authorityName || '',
   emiratesId: seller?.emiratesId || '',
@@ -124,7 +157,7 @@ const Seller = () => {
         throw new Error(result.message || 'Failed to load seller details');
       }
 
-      const options = { ...emptyDropdownOptions, ...(result.data?.options || {}) };
+      const options = normalizeDropdownOptions({ ...emptyDropdownOptions, ...(result.data?.options || {}) });
       const nextFormData = mapSellerToForm(result.data?.seller, options);
       setDropdownOptions(options);
       setFormData(nextFormData);
@@ -211,7 +244,7 @@ const Seller = () => {
           vatSchemeCode: formData.vatSchemeCode,
           countrySubdivision: formData.countrySubdivision?.value ?? null,
           countryCode: formData.countryCode?.value ?? null,
-          legalRegistrationType: formData.legalRegistrationType?.value ?? null,
+          legalRegistrationType: getLegalRegistrationTypeValue(formData.legalRegistrationType),
           commercialTradeLicense: formData.commercialTradeLicense,
           authorityName: formData.authorityName,
           emiratesId: formData.emiratesId,
@@ -227,7 +260,7 @@ const Seller = () => {
         throw new Error(result.message || 'Failed to update seller details');
       }
 
-      const options = { ...emptyDropdownOptions, ...(result.data?.options || dropdownOptions) };
+      const options = normalizeDropdownOptions({ ...emptyDropdownOptions, ...(result.data?.options || dropdownOptions) });
       const nextFormData = mapSellerToForm(result.data?.seller, options);
       setDropdownOptions(options);
       setFormData(nextFormData);
@@ -320,29 +353,35 @@ const Seller = () => {
               <label>Seller Identifier</label>
               <input type="text" name="sellerIdentifier" value={formData.sellerIdentifier} onChange={handleInputChange} placeholder="Enter Seller Identifier" className="form-input" disabled={!isEditing} />
             </div>
-            <div className="form-group">
-              <label>Seller Scheme Identifier</label>
-              <Select options={dropdownOptions.schemeIdentifiers} value={formData.schemeIdentifier} onChange={(opt) => handleSelectChange('schemeIdentifier', opt)} styles={selectStyles} placeholder="Select Scheme Identifier" isClearable isSearchable isDisabled={!isEditing} />
-            </div>
+            
             <div className="form-group">
               <label>Electronic Address</label>
               <input type="text" name="electronicAddress" value={formData.electronicAddress} onChange={handleInputChange} placeholder="Enter Electronic Address" className="form-input" disabled={!isEditing} />
             </div>
-            <div className="form-group">
-              <label>Electronic Scheme Identifier</label>
-              <Select options={dropdownOptions.electronicSchemeIdentifiers} value={formData.electronicSchemeIdentifier} onChange={(opt) => handleSelectChange('electronicSchemeIdentifier', opt)} styles={selectStyles} placeholder="Select Electronic Scheme" isClearable isSearchable isDisabled={!isEditing} />
-            </div>
-            <div className="form-group">
-              <label>VAT Scheme Code</label>
-              <input type="text" name="vatSchemeCode" value={formData.vatSchemeCode} onChange={handleInputChange} placeholder="Enter VAT Scheme Code" className="form-input" disabled={!isEditing} />
-            </div>
+           
+          
             <div className="form-group">
               <label>Legal Registration Identifier</label>
               <input type="text" name="legalRegistrationIdentifier" value={formData.legalRegistrationIdentifier} onChange={handleInputChange} placeholder="Enter Legal Identifier" className="form-input" disabled={!isEditing} />
             </div>
-            <div className="form-group">
-              <label>Legal Scheme Identifier</label>
-              <Select options={dropdownOptions.legalSchemeIdentifiers} value={formData.legalSchemeIdentifier} onChange={(opt) => handleSelectChange('legalSchemeIdentifier', opt)} styles={selectStyles} placeholder="Select Legal Scheme" isClearable isSearchable isDisabled={!isEditing} />
+
+              <div className="form-group">
+              <label>VAT Scheme Code</label>
+              <input type="text" name="vatSchemeCode" value={formData.vatSchemeCode} onChange={handleInputChange} placeholder="Enter VAT Scheme Code" className="form-input" disabled={!isEditing} />
+            </div>
+            <div className="scheme-identifiers-row">
+              <div className="form-group">
+                <label>Legal Scheme Identifier</label>
+                <Select options={dropdownOptions.legalSchemeIdentifiers} value={formData.legalSchemeIdentifier} onChange={(opt) => handleSelectChange('legalSchemeIdentifier', opt)} styles={selectStyles} placeholder="Select Legal Scheme" isClearable isSearchable isDisabled={!isEditing} />
+              </div>
+              <div className="form-group">
+                <label>Seller Scheme Identifier</label>
+                <Select options={dropdownOptions.schemeIdentifiers} value={formData.schemeIdentifier} onChange={(opt) => handleSelectChange('schemeIdentifier', opt)} styles={selectStyles} placeholder="Select Scheme Identifier" isClearable isSearchable isDisabled={!isEditing} />
+              </div>
+              <div className="form-group">
+                <label>Electronic Scheme Identifier</label>
+                <Select options={dropdownOptions.electronicSchemeIdentifiers} value={formData.electronicSchemeIdentifier} onChange={(opt) => handleSelectChange('electronicSchemeIdentifier', opt)} styles={selectStyles} placeholder="Select Electronic Scheme" isClearable isSearchable isDisabled={!isEditing} />
+              </div>
             </div>
 
             <div className="form-group full-width divider"></div>

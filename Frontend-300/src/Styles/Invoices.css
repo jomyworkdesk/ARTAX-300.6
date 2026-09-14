@@ -438,6 +438,15 @@
   filter: brightness(0.95);
 }
 
+.row-warning {
+  background-color: var(--warning-light);
+}
+
+.row-warning:hover {
+  background-color: var(--warning-light) !important;
+  filter: brightness(0.96);
+}
+
 .text-right {
   text-align: right !important;
 }
@@ -494,6 +503,12 @@
 
 .date-col {
   min-width: 140px;
+}
+
+.purchase-response-badge {
+  min-width: 82px;
+  justify-content: center;
+  white-space: nowrap;
 }
 
 /* Footer */

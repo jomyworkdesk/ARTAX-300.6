@@ -1,4 +1,6 @@
 const purchaseRepository = require("../repositories/purchaseRepository");
+const { requestAccessToken } = require("./taxillaService");
+const { getPurchaseInvoiceXml } = require("./purchaseDownloadService");
 
 const getDashboard = async (fromDate, toDate, invoiceTypeCode) =>
     purchaseRepository.getDashboardCounts(fromDate, toDate, invoiceTypeCode);
@@ -6,8 +8,31 @@ const getDashboard = async (fromDate, toDate, invoiceTypeCode) =>
 const getPurchases = async (type, fromDate, toDate, invoiceTypeCode) =>
     purchaseRepository.getPurchases(type, fromDate, toDate, invoiceTypeCode);
 
+const getRecentActivity = async (fromDate, toDate) =>
+    purchaseRepository.getRecentActivity(fromDate, toDate);
+
 const getPurchaseDetails = async (documentNumber, invoiceTypeCode) =>
     purchaseRepository.getPurchaseDetails(documentNumber, invoiceTypeCode);
+
+const getPurchaseTransactions = async (instanceIdentifier) =>
+    purchaseRepository.getPurchaseTransactions(instanceIdentifier);
+
+const getPurchaseInDocumentAttachment = async (documentNumber, invoiceTypeCode) =>
+    purchaseRepository.getPurchaseInDocumentAttachment(documentNumber, invoiceTypeCode);
+
+const getPurchaseTransactionXml = async (transactionId, createdBy = "system") => {
+    const safeTransactionId = String(transactionId || "").trim();
+
+    if (!safeTransactionId) {
+        throw new Error("TransactionId is required");
+    }
+
+    const token = await requestAccessToken({ createdBy });
+    return getPurchaseInvoiceXml({
+        token,
+        transactionId: safeTransactionId
+    });
+};
 
 const formatExportValue = (value) => {
     if (value === null || value === undefined) return "";
@@ -254,6 +279,10 @@ const exportPurchases = async (fromDate, toDate, search, invoiceTypeCode) => {
 module.exports = {
     getDashboard,
     getPurchases,
+    getRecentActivity,
     getPurchaseDetails,
+    getPurchaseTransactions,
+    getPurchaseInDocumentAttachment,
+    getPurchaseTransactionXml,
     exportPurchases
 };

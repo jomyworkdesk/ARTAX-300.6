@@ -3,11 +3,28 @@ const authService = require("../services/authService");
 const appConfig = require("../config/appConfig");
 
 /**
+ * Get SQL Server databases for login/signup selection
+ */
+const getDatabases = async (req, res) => {
+    try {
+        const response = await authService.getDatabases();
+        return res.status(200).json(response);
+    } catch (error) {
+        console.error("Error fetching databases:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal Server Error",
+            error: error.message
+        });
+    }
+};
+
+/**
  * Get all active agents available for signup
  */
 const getAgents = async (req, res) => {
     try {
-        const response = await authService.getAgents();
+        const response = await authService.getAgents(req.query.DatabaseName);
         return res.status(200).json(response);
     } catch (error) {
         console.error("Error fetching agents:", error);
@@ -18,7 +35,7 @@ const getAgents = async (req, res) => {
         });
     }
 };
- 
+
 /**
  * Sign up a new user
  */
@@ -57,12 +74,16 @@ const login = async (req, res) => {
             req.session = {
                 AgentId: result.body.data.AgentId || null,
                 UserName: result.body.data.UserName || null,
-                SessionId: result.body.data.SessionId
+                RoleId: result.body.data.RoleId || null,
+                SessionId: result.body.data.SessionId,
+                DatabaseName: result.body.data.DatabaseName || null
             };
             req.user = {
                 AgentId: result.body.data.AgentId || null,
                 UserName: result.body.data.UserName || null,
-                SessionId: result.body.data.SessionId
+                RoleId: result.body.data.RoleId || null,
+                SessionId: result.body.data.SessionId,
+                DatabaseName: result.body.data.DatabaseName || null
             };
         }
 
@@ -111,6 +132,18 @@ const resetPassword = async (req, res) => {
     }
 };
 
+const getRequestBody = (body) => {
+    if (typeof body !== "string") {
+        return body || {};
+    }
+
+    try {
+        return JSON.parse(body);
+    } catch (error) {
+        return {};
+    }
+};
+
 /**
  * Insert a login log entry
  */
@@ -133,10 +166,12 @@ const insertLoginLog = async (req, res) => {
  */
 const logout = async (req, res) => {
     try {
-        const { LogID, SessionId } = req.body;
+        const body = getRequestBody(req.body);
+        const { LogID, SessionId } = body;
         const authHeader = req.header("Authorization");
         let sessionIdFromToken = null;
         let agentIdFromToken = null;
+        let databaseNameFromToken = null;
 
         if (authHeader) {
             try {
@@ -147,6 +182,7 @@ const logout = async (req, res) => {
                 );
                 sessionIdFromToken = decoded.SessionId || null;
                 agentIdFromToken = decoded.AgentId || null;
+                databaseNameFromToken = decoded.DatabaseName || null;
             } catch (error) {
                 // Continue with body values when token is invalid.
             }
@@ -156,13 +192,15 @@ const logout = async (req, res) => {
         req.session = {
             ...(req.session || {}),
             SessionId: effectiveSessionId || null,
-            AgentId: agentIdFromToken || req.session?.AgentId || null
+            AgentId: agentIdFromToken || req.session?.AgentId || null,
+            DatabaseName: databaseNameFromToken || body.DatabaseName || req.session?.DatabaseName || null
         };
 
         const result = await authService.logout({
             LogID,
             SessionId: effectiveSessionId,
-            AgentId: agentIdFromToken
+            AgentId: agentIdFromToken || body.AgentId,
+            DatabaseName: databaseNameFromToken || body.DatabaseName
         });
 
         return res.status(result.status).json(result.body);
@@ -176,12 +214,34 @@ const logout = async (req, res) => {
     }
 };
 
+/**
+ * Get pages available to the logged-in user's role
+ */
+const getAccessiblePages = async (req, res) => {
+    try {
+        const result = await authService.getAccessiblePages({
+            RoleId: req.user?.RoleId,
+            DatabaseName: req.user?.DatabaseName
+        });
+        return res.status(result.status).json(result.body);
+    } catch (error) {
+        console.error("Error fetching accessible pages:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal Server Error",
+            error: error.message
+        });
+    }
+};
+
 module.exports = {
+    getDatabases,
     getAgents,
     signup,
     login,
     validateResetDetails,
     resetPassword,
     insertLoginLog,
-    logout
+    logout,
+    getAccessiblePages
 };

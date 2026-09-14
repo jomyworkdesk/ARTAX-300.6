@@ -183,6 +183,18 @@
   padding-left: 21px; /* adjust for border */
 }
 
+.empty-error-message {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.empty-error-message .btn {
+  gap: 6px;
+}
+
 /* Details Panel styling */
 .details-info-grid {
   display: flex;

@@ -25,6 +25,7 @@ const {
 } = require("./ublXmlBuilderCommon");
 
 const CREDIT_NOTE_NS = "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2";
+const DEFAULT_TRANSACTION_TYPE_CODE = "00000000";
 
 const CREDIT_NOTE_PROFILE = {
     standard: "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2",
@@ -112,7 +113,13 @@ const buildCreditNoteDocument = ({ header: h, lines }) => {
                 "@xmlns": CREDIT_NOTE_NS,
                 "cbc:CustomizationID": text(fallback(h.spec_identifier, "urn:peppol:pint:billing-1@ae-1")),
                 "cbc:ProfileID": text(fallback(h.business_process_type, "urn:peppol:bis:billing")),
-                "cbc:ProfileExecutionID": text(fallback(h.syntax_binding_qualifier, "00000000")),
+                "cbc:ProfileExecutionID": text(firstFilled(
+                    h.invoice_txn_type_code,
+                    h.TransactionCode,
+                    h.transaction_code,
+                    h.syntax_binding_qualifier,
+                    DEFAULT_TRANSACTION_TYPE_CODE
+                )),
                 "cbc:ID": text(h.invoice_no),
                 "cbc:UUID": text(h.unique_identifier_no || randomUUID()),
                 "cbc:IssueDate": dateText(h.invoice_issue_date),
@@ -154,7 +161,7 @@ const buildCreditNoteDocument = ({ header: h, lines }) => {
                 "cac:PaymentTerms": {
                     "cbc:Note": text(h.payment_terms)
                 },
-                ...buildDocumentTotals(h, { includeTaxIncludedIndicator: false }),
+                ...buildDocumentTotals(h, { includeTaxIncludedIndicator: false, lines }),
                 "cac:CreditNoteLine": lines.map((line) => buildCreditNoteLine(line, h)["cac:CreditNoteLine"])
             }
         }

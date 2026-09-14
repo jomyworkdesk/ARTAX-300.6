@@ -1,7 +1,8 @@
 const db = require("../db");
+const { resolveIdentifier } = require("../config/databaseSchema");
 
 let responseLogTableReady = false;
-const responseLogTableName = "e_invoice_response_log";
+const responseLogTableName = resolveIdentifier("e_invoice_response_log").replace(/'/g, "''");
 
 const normalizeText = (value) => {
     if (value === null || value === undefined || value === "") {
@@ -169,64 +170,65 @@ const getValidationErrorNotificationDetails = async ({
 }) => {
     await ensureResponseLogTable();
 
-    const conditions = [];
-    const values = [];
-
-    if (instanceIdentifier) {
-        conditions.push("q.[instanceIdentifier] = @p0");
-        values.push(normalizeText(instanceIdentifier));
-    }
-
-    if (invNumber) {
-        conditions.push(`e.[invoice_no] = @p${values.length}`);
-        values.push(normalizeText(invNumber));
-    }
-
-    if (!conditions.length) return null;
-
-    const docTypeClause =
-        docType === null || docType === undefined
-            ? ""
-            : `AND e.[DocType] = @p${values.length}`;
-
-    if (docTypeClause) {
-        values.push(docType);
-    }
-
-    const fallbackInstanceIdentifierParam = `@p${values.length}`;
-    values.push(normalizeText(instanceIdentifier));
-
-    const rows = await db.queryStatement(
-        `SELECT TOP (1)
-            COALESCE(
-                NULLIF(MAX(r.[receiverParticipantID]), ''),
-                NULLIF(MAX(e.[buyer_elec_address]), ''),
-                NULLIF(MAX(e.[buyer_id]), '')
+    const rows = await db.query`
+        ;WITH latest_log AS (
+            SELECT TOP 1
+                l.[Id],
+                l.[instanceIdentifier],
+                l.[InvNumber],
+                l.[createdAt],
+                l.[errorDetails],
+                l.[status]
+            FROM [e_invoice_response_log] l
+            WHERE (
+                (${normalizeText(instanceIdentifier)} IS NOT NULL AND l.[instanceIdentifier] = ${normalizeText(instanceIdentifier)})
+                OR (${normalizeText(invNumber)} IS NOT NULL AND l.[InvNumber] = ${normalizeText(invNumber)})
+            )
+            ORDER BY
+                CASE
+                    WHEN ${normalizeText(instanceIdentifier)} IS NOT NULL
+                         AND l.[instanceIdentifier] = ${normalizeText(instanceIdentifier)}
+                    THEN 0
+                    ELSE 1
+                END,
+                l.[Id] DESC
+        )
+        SELECT
+            CONCAT(
+                COALESCE(MAX(e.[seller_elec_scheme_id]), ''),
+                ':',
+                COALESCE(MAX(e.[seller_elec_address]), '')
             ) AS [ReceiverId],
-            COALESCE(
-                NULLIF(MAX(r.[senderParticipantID]), ''),
-                NULLIF(MAX(e.[seller_elec_address]), ''),
-                NULLIF(MAX(e.[seller_id]), '')
-            ) AS [SenderId],
-            COALESCE(MAX(q.[instanceIdentifier]), MAX(r.[instanceIdentifier]), ${fallbackInstanceIdentifierParam}) AS [InstanceIdentifier],
-            MAX(e.[invoice_no]) AS [InvNumber],
-            COALESCE(MAX(q.[ErrorAt]), MAX(r.[responseCreatedDate]), GETDATE()) AS [ErrorAt],
-            COALESCE(NULLIF(MAX(e.[buyer_name]), ''), NULLIF(MAX(e.[buyer_trade_name]), '')) AS [Customer],
-            COALESCE(NULLIF(MAX(r.[errorDetails]), ''), NULLIF(MAX(r.[responseMessage]), ''), MAX(q.[ErrorMessage])) AS [Error],
-            COALESCE(MAX(e.[invoice_total_with_tax]), MAX(e.[vat_cat_taxable_amt])) AS [InvoiceAmt],
-            MAX(e.[invoice_issue_date]) AS [InvDate]
-         FROM [E_Invoicing] e
-         LEFT JOIN [E_InvoiceQueue] q
-            ON q.[InvNumber] = e.[invoice_no]
-           AND q.[DocType] = e.[DocType]
-         LEFT JOIN [e_invoice_response_log] r
-            ON r.[instanceIdentifier] = q.[instanceIdentifier]
-         WHERE (${conditions.join(" OR ")})
-           ${docTypeClause}
-         GROUP BY e.[invoice_no]
-         ORDER BY MAX(COALESCE(q.[ErrorAt], r.[responseCreatedDate], q.[SentAt])) DESC`,
-        values
-    );
+            l.[instanceIdentifier] AS [InstanceIdentifier],
+            l.[InvNumber],
+            l.[createdAt] AS [ErrorAt],
+            l.[createdAt] AS [CreatedAt],
+            l.[status] AS [Status],
+            l.[status] AS [status],
+            MAX(e.[buyer_name]) AS [Customer],
+            l.[errorDetails] AS [Error],
+            MAX(e.[invoice_total_with_tax]) AS [InvoiceAmt],
+            MAX(e.[invoice_issue_date]) AS [InvDate],
+            MAX(c.[tomail]) AS [tomail],
+            MAX(c.[ccmail]) AS [ccmail]
+        FROM latest_log l
+        LEFT JOIN [E_Invoicing] e
+            ON e.[invoice_no] = l.[InvNumber]
+           AND (${docType ?? null} IS NULL OR e.[DocType] = ${docType ?? null})
+        OUTER APPLY (
+            SELECT TOP (1)
+                [tomail],
+                [ccmail]
+            FROM [E_config]
+            ORDER BY [id]
+        ) c
+        GROUP BY
+            l.[instanceIdentifier],
+            l.[InvNumber],
+            l.[createdAt],
+            l.[errorDetails],
+            l.[status]
+    `;
 
     return rows[0] || null;
 };

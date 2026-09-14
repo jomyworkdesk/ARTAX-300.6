@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { X, FileText, Download, RotateCw, Send, AlertCircle } from 'lucide-react';
+import { X, FileText, Download, RotateCw, Send, AlertCircle, Pencil } from 'lucide-react';
 import { useSnackbar } from '../Snackbar';
+import SupportingDocumentEntryModal from './SupportingDocumentEntryModal';
 import { generateInvoicePdf } from '../../utils/invoicePdf';
 import { getDocumentTypeConfig, getSendUrl, getXmlUrl } from '../../utils/documentTypeConfig';
-import { API_BASE_URL, apiFetch } from '../../services/apiService';
+import { API_BASE_URL, apiFetch, validateSendConfiguration } from '../../services/apiService';
 
 import './InvoiceDetailsModal.css';
 
@@ -17,16 +18,6 @@ const downloadXmlBlob = (blob, filename) => {
   link.click();
   document.body.removeChild(link);
   window.URL.revokeObjectURL(url);
-};
-
-const handleAuthFailure = (message) => {
-  localStorage.removeItem('token');
-  localStorage.removeItem('SessionId');
-  localStorage.removeItem('UserName');
-  localStorage.removeItem('AgentId');
-  localStorage.removeItem('DatabaseName');
-  window.location.href = '/login';
-  return message || 'Session expired. Please login again.';
 };
 
 const TRANSACTION_TYPE_NAMES = {
@@ -145,15 +136,12 @@ const referenceFields = [
   { label: 'Contract reference', keys: ['contract_ref'] },
   { label: 'Contract value', keys: ['contract_value'] },
   { label: 'Project reference', keys: ['project_ref'] },
-  { label: 'Invoiced object ID', keys: ['invoiced_obj_id'] },
-  { label: 'Invoiced object scheme ID', keys: ['invoiced_obj_scheme_id'] },
-  { label: 'Document type code', keys: ['document_type_code'] },
-  { label: 'Support document reference', keys: ['support_doc_ref'] },
-  { label: 'Support document description', keys: ['support_doc_desc'] },
-  { label: 'External document location', keys: ['external_doc_location'] },
-  { label: 'Attached document filename', keys: ['attached_doc_filename'] },
-  { label: 'Attached document MIME code', keys: ['attached_doc_mime_code'] },
-  { label: 'Attached document content', keys: ['attached_document'], type: 'presence' }
+  { label: 'Invoiced object ID', keys: ['outdoc_invoiced_obj_id', 'invoiced_obj_id'] },
+  { label: 'Invoiced object scheme ID', keys: ['outdoc_invoiced_obj_scheme_id', 'invoiced_obj_scheme_id'] },
+  { label: 'Support document reference', keys: ['outdoc_support_doc_ref', 'support_doc_ref'] },
+  { label: 'Support document description', keys: ['outdoc_support_doc_desc', 'support_doc_desc'] },
+  { label: 'External document location', keys: ['outdoc_external_doc_location', 'external_doc_location'] },
+  { label: 'Attached document content', keys: ['outdoc_attached_document', 'attached_document'], type: 'presence' }
 ];
 
 const deliveryFields = [
@@ -188,20 +176,24 @@ const totalFields = [
   { label: 'VAT category code', keys: ['vat_cat_code', 'VatCategory'] },
   { label: 'VAT category rate', keys: ['vat_cat_rate', 'ItemVatPrice'] },
   { label: 'VAT tax scheme code', keys: ['vat_cat_tax_scheme_code'] },
-  { label: 'Invoice total VAT in tax currency', keys: ['invoice_total_vat_tax_currency'], type: 'currency' },
+  { label: 'Total VAT Amount', keys: ['invoice_total_vat_tax_currency'], type: 'currency', currencyCode: 'AED' },
   { label: 'Source currency code', keys: ['source_currency_code'] },
   { label: 'Target currency code', keys: ['target_currency_code'] },
   { label: 'Calculation rate', keys: ['calculation_rate'] }
 ];
 
-const allowanceChargeFields = [
-  { label: 'Document charge reason code', keys: ['doc_charge_reason_code'] },
-  { label: 'Document charge reason', keys: ['doc_charge_reason'] },
-  { label: 'Document charge percent', keys: ['doc_charge_percent'] },
-  { label: 'Document charge amount', keys: ['doc_charge_amount'], type: 'currency' },
-  { label: 'Document charge base amount', keys: ['doc_charge_base_amount'], type: 'currency' },
-  { label: 'Document charge VAT category code', keys: ['doc_charge_vat_cat_code'] },
-  { label: 'Document charge VAT rate', keys: ['doc_charge_vat_rate'] },
+const legalMonetaryTotalFields = [
+  { label: 'Gross Amount', keys: ['invoice_line_net_total', 'InvTotExcl'], type: 'currency' },
+  { label: 'Tax Exclusive Amount', keys: ['invoice_total_without_tax', 'InvTotExcl'], type: 'currency' },
+  { label: 'Tax Inclusive Amount', keys: ['invoice_total_with_tax', 'InvTotIncl'], type: 'currency' },
+  { label: 'Allowance Amount', keys: ['total_doc_allowances'], type: 'currency' },
+  { label: 'Charge Amount', keys: ['total_doc_charges'], type: 'currency' },
+  { label: 'Prepaid Amount', keys: ['paid_amount'], type: 'currency' },
+  { label: 'Rounding Amount', keys: ['rounding_amount'], type: 'currency' },
+  { label: 'Payable Amount', keys: ['amount_due', 'InvTotIncl'], type: 'currency' }
+];
+
+const documentAllowanceFields = [
   { label: 'Document allowance reason code', keys: ['doc_allow_reason_code'] },
   { label: 'Document allowance reason', keys: ['doc_allow_reason'] },
   { label: 'Document allowance percent', keys: ['doc_allow_percent'] },
@@ -209,6 +201,16 @@ const allowanceChargeFields = [
   { label: 'Document allowance base amount', keys: ['doc_allow_base_amount'], type: 'currency' },
   { label: 'Document allowance VAT category code', keys: ['doc_allow_vat_cat_code'] },
   { label: 'Document allowance VAT rate', keys: ['doc_allow_vat_rate'] }
+];
+
+const documentChargeFields = [
+  { label: 'Document charge reason code', keys: ['doc_charge_reason_code'] },
+  { label: 'Document charge reason', keys: ['doc_charge_reason'] },
+  { label: 'Document charge percent', keys: ['doc_charge_percent'] },
+  { label: 'Document charge amount', keys: ['doc_charge_amount'], type: 'currency' },
+  { label: 'Document charge base amount', keys: ['doc_charge_base_amount'], type: 'currency' },
+  { label: 'Document charge VAT category code', keys: ['doc_charge_vat_cat_code'] },
+  { label: 'Document charge VAT rate', keys: ['doc_charge_vat_rate'] }
 ];
 
 const taxRepresentativeFields = [
@@ -277,12 +279,73 @@ const InvoiceDetailsModal = ({ isOpen, onClose, invoice, invoiceId, documentType
   const [detailRows, setDetailRows] = useState([]);
   const [isUpdating, setIsUpdating] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const [isOutDocumentModalOpen, setIsOutDocumentModalOpen] = useState(false);
 
   const hasValue = (value) => value !== null && value !== undefined && String(value).trim() !== '';
   const hasAnyFieldValue = (fields, source = details) => fields.some((field) => hasValue(getFieldValue(field, source)));
   const getSectionTitleClass = (hasData) => `section-title ${hasData ? 'section-title-filled' : 'section-title-missing'}`;
   const getFieldLabelClass = (value) => `dt-label ${hasValue(value) ? 'dt-label-filled' : 'dt-label-missing'}`;
   const getTableHeaderClass = (hasData) => `line-header ${hasData ? 'line-header-filled' : 'line-header-missing'}`;
+  const firstValueFrom = (source, keys) => {
+    const value = valueFrom(source, keys);
+    return hasValue(value) ? value : '';
+  };
+  const firstFilled = (...values) => values.find(hasValue) ?? '';
+  const decimalValue = (value) => {
+    const number = Number(value);
+    return Number.isFinite(number) ? number : 0;
+  };
+  const decimalNumber = (value) => {
+    if (!hasValue(value)) return null;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
+  };
+  const decimalSumText = (value) => {
+    const rounded = Math.round((value + Number.EPSILON) * 100) / 100;
+    return rounded.toFixed(2);
+  };
+  const normalizedBoolean = (value) => {
+    if (!hasValue(value)) return null;
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'number') {
+      if (value === 1) return true;
+      if (value === 0) return false;
+      return null;
+    }
+
+    const normalized = String(value).trim().toLowerCase();
+    if (normalized === 'true' || normalized === '1') return true;
+    if (normalized === 'false' || normalized === '0') return false;
+    return null;
+  };
+  const documentAllowanceTaxAdjustment = (subtotal) => {
+    if (normalizedBoolean(valueFrom(details, ['syntax_binding_qualifier'])) !== false) return null;
+
+    const allowanceAmount = decimalNumber(valueFrom(details, ['doc_allow_amount']));
+    const allowanceRate = decimalNumber(firstFilled(
+      valueFrom(details, ['doc_allow_vat_rate']),
+      valueFrom(details, ['vat_cat_rate', 'ItemVatPrice'])
+    ));
+    const subtotalRate = decimalNumber(subtotal.percent);
+
+    if (allowanceAmount === null || allowanceAmount <= 0) return null;
+    if (allowanceRate === null || subtotalRate === null || allowanceRate !== subtotalRate) return null;
+
+    return {
+      taxableAmount: allowanceAmount,
+      taxAmount: allowanceAmount * allowanceRate / 100
+    };
+  };
+  const applyDocumentAllowanceTaxAdjustment = (subtotal) => {
+    const adjustment = documentAllowanceTaxAdjustment(subtotal);
+    if (!adjustment) return subtotal;
+
+    return {
+      ...subtotal,
+      taxableAmount: decimalValue(subtotal.taxableAmount) - adjustment.taxableAmount,
+      taxAmount: decimalValue(subtotal.taxAmount) - adjustment.taxAmount
+    };
+  };
   const transactionTypeLabel = (code) => {
     const safeCode = String(code || '').padStart(8, '0');
     return TRANSACTION_TYPE_NAMES[safeCode] ? `${safeCode} - ${TRANSACTION_TYPE_NAMES[safeCode]}` : code;
@@ -295,22 +358,14 @@ const InvoiceDetailsModal = ({ isOpen, onClose, invoice, invoiceId, documentType
   };
 
   const getInvoiceCurrencyCode = (source = details) =>
-    String(
-      source?.invoice_currency_code
-      ?? source?.InvoiceCurrencyCode
-      ?? details?.invoice_currency_code
-      ?? details?.InvoiceCurrencyCode
-      ?? invoice?.invoice_currency_code
-      ?? invoice?.InvoiceCurrencyCode
-      ?? ''
-    ).trim().toUpperCase();
+    valueFrom(source, ['invoice_currency_code', 'InvoiceCurrencyCode'])
+    || valueFrom(details, ['invoice_currency_code', 'InvoiceCurrencyCode'])
+    || valueFrom(invoice, ['invoice_currency_code', 'InvoiceCurrencyCode'])
+    || 'AED';
 
   const formatCurrency = (amount, source = details, currencyOverride = null) => {
     if (!hasValue(amount)) return '';
     const currency = String(currencyOverride || getInvoiceCurrencyCode(source)).trim().toUpperCase();
-    const formattedAmount = formatNumber(amount);
-
-    if (!currency) return String(formattedAmount);
 
     try {
       return new Intl.NumberFormat('en-AE', {
@@ -318,7 +373,7 @@ const InvoiceDetailsModal = ({ isOpen, onClose, invoice, invoiceId, documentType
         currency
       }).format(amount);
     } catch {
-      return `${currency} ${formattedAmount}`;
+      return `${currency} ${formatNumber(amount)}`;
     }
   };
 
@@ -340,7 +395,7 @@ const InvoiceDetailsModal = ({ isOpen, onClose, invoice, invoiceId, documentType
   );
   const renderField = (field, source = details) => renderDataItem(field.label, getFieldValue(field, source));
   const renderSection = (title, fields, className = '', gridClass = 'grid-3') => {
-    const isCreditNoteDocument = documentType === 'creditNote' || documentType === 'apCreditNote';
+    const isCreditNoteDocument = documentType === 'creditNote';
     const visibleFields = fields.filter((field) => {
       if (field.invoiceOnly && isCreditNoteDocument) return false;
       if (field.creditNoteOnly && !isCreditNoteDocument) return false;
@@ -362,21 +417,159 @@ const InvoiceDetailsModal = ({ isOpen, onClose, invoice, invoiceId, documentType
       </div>
     );
   };
+  const buildTaxSubtotalRows = () => {
+    if (!details) return [];
+
+    if (!detailRows.length) {
+      const subtotal = applyDocumentAllowanceTaxAdjustment({
+        categoryId: firstValueFrom(details, ['vat_cat_code', 'VatCategory']),
+        percent: firstValueFrom(details, ['vat_cat_rate', 'ItemVatPrice']),
+        taxableAmount: firstValueFrom(details, ['vat_cat_taxable_amt', 'invoice_total_without_tax', 'TotalInvoiceAmt', 'InvTotExcl']),
+        taxAmount: firstValueFrom(details, ['vat_cat_tax_amt', 'invoice_total_tax_amt', 'InvTotTax'])
+      });
+
+      return [{
+        ...subtotal,
+        taxableAmount: typeof subtotal.taxableAmount === 'number'
+          ? decimalSumText(subtotal.taxableAmount)
+          : subtotal.taxableAmount,
+        taxAmount: typeof subtotal.taxAmount === 'number'
+          ? decimalSumText(subtotal.taxAmount)
+          : subtotal.taxAmount
+      }];
+    }
+
+    const grouped = new Map();
+
+    detailRows.forEach((line) => {
+      const categoryId = String(firstFilled(
+        valueFrom(line, ['vat_cat_code', 'VatCategory']),
+        valueFrom(line, ['item_vat_cat_code', 'ItemVatCategory']),
+        valueFrom(details, ['vat_cat_code', 'VatCategory'])
+      )).trim();
+      const key = categoryId || '__blank__';
+      const current = grouped.get(key) || {
+        categoryId,
+        percent: firstFilled(
+          valueFrom(line, ['vat_cat_rate']),
+          valueFrom(line, ['item_vat_rate', 'ItemVatPrice']),
+          valueFrom(details, ['vat_cat_rate', 'ItemVatPrice'])
+        ),
+        taxableAmount: 0,
+        taxAmount: 0
+      };
+
+      current.taxableAmount += decimalValue(firstFilled(
+        valueFrom(line, ['vat_cat_taxable_amt']),
+        valueFrom(line, ['invoice_line_net_amt', 'LineNet', 'LineExtensionAmount'])
+      ));
+      current.taxAmount += decimalValue(firstFilled(
+        valueFrom(line, ['vat_cat_tax_amt']),
+        valueFrom(line, ['vat_line_amt_aed', 'LineTax'])
+      ));
+
+      grouped.set(key, current);
+    });
+
+    return [...grouped.values()].map((subtotal) => {
+      const adjustedSubtotal = applyDocumentAllowanceTaxAdjustment(subtotal);
+
+      return {
+        ...adjustedSubtotal,
+        taxableAmount: decimalSumText(adjustedSubtotal.taxableAmount),
+        taxAmount: decimalSumText(adjustedSubtotal.taxAmount)
+      };
+    });
+  };
+
+  const renderDocumentTotalsSection = () => {
+    const taxSubtotalRows = buildTaxSubtotalRows().filter((row) =>
+      hasValue(row.categoryId) || hasValue(row.percent) || hasValue(row.taxableAmount) || hasValue(row.taxAmount)
+    );
+    const legalTotalFields = legalMonetaryTotalFields.filter((field) => hasValue(getFieldValue(field)));
+    const legalTotalKeys = legalMonetaryTotalFields.flatMap((field) => field.keys);
+    const taxSubtotalKeys = ['vat_cat_taxable_amt', 'vat_cat_tax_amt', 'vat_cat_code', 'vat_cat_rate'];
+    const otherTotalFields = totalFields.filter((field) =>
+      !taxSubtotalKeys.some((key) => field.keys.includes(key))
+      && !field.keys.some((key) => legalTotalKeys.includes(key))
+      && hasValue(getFieldValue(field))
+    );
+
+    if (!taxSubtotalRows.length && !legalTotalFields.length && !otherTotalFields.length) return null;
+
+    return (
+      <div className="info-section flex-1 bg-gray-subtle">
+        <h3 className={getSectionTitleClass(true)}>5. Document Totals and Tax Breakdown</h3>
+
+        {taxSubtotalRows.length > 0 && (
+          <div className="xml-total-block">
+            <h4 className="xml-total-title">Taxable Total</h4>
+            <div className="table-responsive tax-subtotal-table-wrap">
+              <table className="lines-table tax-subtotal-table">
+                <thead>
+                  <tr>
+                    <th className={getTableHeaderClass(true)}>TaxCategory</th>
+                    <th className={getTableHeaderClass(true)}>Percent</th>
+                    <th className={getTableHeaderClass(true)}>TaxableAmount</th>
+                    <th className={getTableHeaderClass(true)}>TaxAmount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {taxSubtotalRows.map((row, idx) => (
+                    <tr key={`${row.categoryId || 'blank'}-${idx}`}>
+                      <td>{row.categoryId}</td>
+                      <td>{formatNumber(row.percent)}</td>
+                      <td>{formatCurrency(row.taxableAmount)}</td>
+                      <td>{formatCurrency(row.taxAmount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {legalTotalFields.length > 0 && (
+          <div className="xml-total-block">
+            <h4 className="xml-total-title">Document Total</h4>
+            <div className="data-grid grid-2">
+              {legalTotalFields.map((field) => (
+                <div key={`legal-total-${field.label}`}>{renderField(field)}</div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {otherTotalFields.length > 0 && (
+          <div className="xml-total-block">
+            <h4 className="xml-total-title">Tax Details</h4>
+            <div className="data-grid grid-2">
+              {otherTotalFields.map((field) => (
+                <div key={`other-total-${field.label}`}>{renderField(field)}</div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
   const normalizeStatus = (status) => {
     // Backend sends numeric status codes in q.Status
     if (status === 1 || status === '1') return 'Pending';
     if (status === 3 || status === '3') return 'Success';
     if (status === 4 || status === '4') return 'Failed';
+    if (status === 6 || status === '6') return 'Error';
 
     return status || '';
   };
 
   const documentConfig = getDocumentTypeConfig(documentType);
-  const isReadOnlyPurchase = documentType === 'purchase' || documentType === 'apCreditNote';
 
   const currentStatus = details?.Status ?? details?.STATUS ?? details?.status ?? invoice?.Status ?? invoice?.STATUS ?? invoice?.status;
   const isStatusThree = currentStatus === 3 || currentStatus === '3';
-  const isFailedStatus = currentStatus === 4 || currentStatus === '4';
+  const isFailedStatus = currentStatus === 4 || currentStatus === '4' || currentStatus === 6 || currentStatus === '6';
+  const currentInvoiceNumber = details?.InvoiceNumber || invoice?.InvoiceNumber || invoice?.InvNumber || invoiceId || '';
+  const canManageOutDocument = documentType === 'invoice' || documentType === 'creditNote';
 
   const formatDateForInput = (dateStr) => {
     if (!dateStr) return '';
@@ -400,13 +593,8 @@ const InvoiceDetailsModal = ({ isOpen, onClose, invoice, invoiceId, documentType
   };
 
   const loadInvoiceDetails = async (invoiceNumber) => {
-    const params = new URLSearchParams();
-    if (documentConfig.purchaseInvoiceTypeCode) {
-      params.set('invoiceTypeCode', documentConfig.purchaseInvoiceTypeCode);
-    }
-    const query = params.toString();
     const response = await apiFetch(
-      `${documentConfig.detailsUrl}/${encodeURIComponent(invoiceNumber)}${query ? `?${query}` : ''}`
+      `${documentConfig.detailsUrl}/${encodeURIComponent(invoiceNumber)}`
     );
     const data = await response.json();
     const rows = Array.isArray(data) ? data : data ? [data] : [];
@@ -429,9 +617,35 @@ const InvoiceDetailsModal = ({ isOpen, onClose, invoice, invoiceId, documentType
     }
   }, [isOpen, invoice?.InvoiceNumber, invoice?.InvNumber, invoiceId, documentType]);
 
+  useEffect(() => {
+    if (!isOpen) {
+      setIsOutDocumentModalOpen(false);
+    }
+  }, [isOpen]);
+
+  const handleOpenOutDocumentModal = () => {
+    if (!canManageOutDocument) {
+      snackbar.error('Supporting entry is available for invoices and credit notes only');
+      return;
+    }
+
+    if (!currentInvoiceNumber) {
+      snackbar.error(`${documentConfig.title} number is missing`);
+      return;
+    }
+
+    setIsOutDocumentModalOpen(true);
+  };
+
   const handleUpdateInvoice = async () => {
     const invoiceNumber = details?.InvoiceNumber || invoice?.InvoiceNumber || invoice?.InvNumber || invoiceId || '';
-    const autoIndex = details?.unique_identifier_no ?? details?.UniqueIdentifierNo ?? invoice?.AutoIndex ?? null;
+    const autoIndex =
+      invoice?.AutoIndex ??
+      invoice?.AUTOINDEX ??
+      details?.AutoIndex ??
+      details?.AUTOINDEX ??
+      details?.ReferenceNumber ??
+      null;
 
     if (!invoiceNumber) {
       snackbar.error(`${documentConfig.title} number is missing`);
@@ -537,8 +751,12 @@ const InvoiceDetailsModal = ({ isOpen, onClose, invoice, invoiceId, documentType
     const fromDate = formatDateForInput(invoiceDate);
     if (fromDate) params.set('fromDate', fromDate);
 
+    const issuesRoute = currentStatus === 6 || currentStatus === '6'
+      ? '/issues/errors'
+      : '/issues/failed';
+
     onClose?.();
-    navigate(`/errors?${params.toString()}`);
+    navigate(`${issuesRoute}?${params.toString()}`);
   };
 
   const handleSendInvoice = async () => {
@@ -557,6 +775,8 @@ const InvoiceDetailsModal = ({ isOpen, onClose, invoice, invoiceId, documentType
     setIsSending(true);
 
     try {
+      await validateSendConfiguration();
+
       const response = await apiFetch(
         getSendUrl(documentType, invoiceNumber),
         {
@@ -566,9 +786,6 @@ const InvoiceDetailsModal = ({ isOpen, onClose, invoice, invoiceId, documentType
       const data = await response.json();
 
       if (!response.ok) {
-        if (response.status === 401 || data.message?.toLowerCase().includes('token')) {
-          throw new Error(handleAuthFailure(data.message));
-        }
         throw new Error(data.message || `Failed to send ${documentConfig.itemLabel.toLowerCase()}`);
       }
 
@@ -576,7 +793,9 @@ const InvoiceDetailsModal = ({ isOpen, onClose, invoice, invoiceId, documentType
       snackbar.success(data.message || `${documentConfig.itemLabel} ${invoiceNumber} sent successfully`);
     } catch (err) {
       console.error('Invoice send error', err);
-      snackbar.error(`Failed to send ${documentConfig.itemLabel.toLowerCase()}: ${err.message}`);
+      snackbar.error(err.isSendValidationError
+        ? err.message
+        : `Failed to send ${documentConfig.itemLabel.toLowerCase()}: ${err.message}`);
     } finally {
       setIsSending(false);
     }
@@ -590,6 +809,7 @@ const InvoiceDetailsModal = ({ isOpen, onClose, invoice, invoiceId, documentType
       Pending: 'neutral',
       Success: 'success',
       Failed: 'error',
+      Error: 'warning',
       Sent: 'warning',
       Received: 'neutral',
       Invoiced: 'success'
@@ -599,6 +819,11 @@ const InvoiceDetailsModal = ({ isOpen, onClose, invoice, invoiceId, documentType
     return <span className={`badge ${badgeType}`}>{normalizedStatus}</span>;
   };
 
+  const getLineGrossAmount = (line) => {
+    const netPrice = decimalNumber(valueFrom(line, ['item_net_price', 'PriceExcl']));
+    const qty = decimalNumber(valueFrom(line, ['invoiced_qty', 'InvoicedQuantity']));
+    return netPrice === null || qty === null ? '' : netPrice * qty;
+  };
 
   const lineItems = detailRows.map((line) => ({
     id: valueFrom(line, ['invoice_line_id', 'InvoiceLineIdentifier']),
@@ -633,6 +858,7 @@ const InvoiceDetailsModal = ({ isOpen, onClose, invoice, invoiceId, documentType
     itemPriceDiscount: valueFrom(line, ['item_price_discount']),
     lineChargeAmount: valueFrom(line, ['line_charge_amount']),
     lineAllowAmount: valueFrom(line, ['line_allow_amount']),
+    lineGrossAmount: getLineGrossAmount(line),
     vatAmntAED: valueFrom(line, ['vat_line_amt_aed', 'LineTax']),
     lineAmntAED: valueFrom(line, ['invoice_line_amt_aed', 'LineTotal'])
   }));
@@ -667,6 +893,7 @@ const InvoiceDetailsModal = ({ isOpen, onClose, invoice, invoiceId, documentType
     itemPriceDiscount: lineItems.some((line) => hasValue(line.itemPriceDiscount)),
     lineChargeAmount: lineItems.some((line) => hasValue(line.lineChargeAmount)),
     lineAllowAmount: lineItems.some((line) => hasValue(line.lineAllowAmount)),
+    lineGrossAmount: lineItems.some((line) => hasValue(line.lineGrossAmount)),
     taxCat: lineItems.some((line) => hasValue(line.taxCat)),
     taxRate: lineItems.some((line) => hasValue(line.taxRate)),
     vatExemptReasonCode: lineItems.some((line) => hasValue(line.vatExemptReasonCode)),
@@ -680,16 +907,21 @@ const InvoiceDetailsModal = ({ isOpen, onClose, invoice, invoiceId, documentType
 
   const lineColumns = [
     { key: 'id', label: 'ID', render: (line) => line.id },
+    { key: 'name', label: 'Item Name', className: 'font-medium', render: (line) => line.name },
+    { key: 'taxRate', label: 'Tax Rate', render: (line) => line.taxRate },
+    { key: 'netPrice', label: 'Unit Price', render: (line) => formatNumber(line.netPrice) },
+        { key: 'qty', label: 'Qty', render: (line) => line.qty },
+    { key: 'lineGrossAmount', label: 'Line Gross Amount', render: (line) => formatNumber(line.lineGrossAmount) },
+    { key: 'lineAllowAmount', label: 'Line Allowance', render: (line) => formatNumber(line.lineAllowAmount) },
+    { key: 'lineNet', label: 'Line Net', render: (line) => formatNumber(line.lineNet) },
+    { key: 'vatAmntAED', label: 'VAT (AED)', render: (line) => formatNumber(line.vatAmntAED) },
+    { key: 'lineAmntAED', label: 'Line Total (AED)', className: 'font-medium', render: (line) => formatNumber(line.lineAmntAED) },
     { key: 'note', label: 'Note', className: 'text-muted', render: (line) => line.note },
-    { key: 'qty', label: 'Qty', render: (line) => line.qty },
-    { key: 'unitName', label: 'Unit', render: (line) => line.unitName },
-    { key: 'lineNet', label: 'Line Net', render: (line) => formatCurrency(line.lineNet) },
     { key: 'buyerAccountingRef', label: 'Buyer Acc. Ref.', render: (line) => line.buyerAccountingRef },
     { key: 'periodStart', label: 'Period Start', render: (line) => line.periodStart },
     { key: 'periodEnd', label: 'Period End', render: (line) => line.periodEnd },
     { key: 'objectId', label: 'Line Object ID', render: (line) => line.objectId },
     { key: 'objectSchemeId', label: 'Line Object Scheme', render: (line) => line.objectSchemeId },
-    { key: 'name', label: 'Item Name', className: 'font-medium', render: (line) => line.name },
     { key: 'desc', label: 'Description', className: 'text-muted', render: (line) => line.desc },
     { key: 'buyerItemId', label: 'Buyer Item ID', render: (line) => line.buyerItemId },
     { key: 'sellerItemId', label: 'Seller Item ID', render: (line) => line.sellerItemId },
@@ -700,21 +932,20 @@ const InvoiceDetailsModal = ({ isOpen, onClose, invoice, invoiceId, documentType
     { key: 'itemType', label: 'Item Type', render: (line) => line.itemType },
     { key: 'itemClassificationId', label: 'Classification ID', render: (line) => line.itemClassificationId },
     { key: 'itemCountryOrigin', label: 'Origin Country', render: (line) => line.itemCountryOrigin },
-    { key: 'taxCat', label: 'Tax Cat.', render: (line) => line.taxCat },
-    { key: 'taxRate', label: 'Tax Rate', render: (line) => line.taxRate },
     { key: 'vatExemptReasonCode', label: 'Exempt Reason Code', render: (line) => line.vatExemptReasonCode },
     { key: 'vatExemptReasonText', label: 'Exempt Reason', className: 'text-muted', render: (line) => line.vatExemptReasonText },
     { key: 'taxScheme', label: 'Tax Scheme', render: (line) => line.taxScheme },
-    { key: 'netPrice', label: 'Net Price', render: (line) => formatCurrency(line.netPrice) },
-    { key: 'baseQty', label: 'Base Qty', render: (line) => line.baseQty },
+    { key: 'taxCat', label: 'Tax Cat.', render: (line) => line.taxCat },
+    // { key: 'baseQty', label: 'Base Qty', render: (line) => line.baseQty },
     { key: 'baseUom', label: 'Base UOM', render: (line) => line.baseUom },
-    { key: 'itemPriceDiscount', label: 'Price Discount', render: (line) => formatCurrency(line.itemPriceDiscount) },
-    { key: 'lineChargeAmount', label: 'Line Charge', render: (line) => formatCurrency(line.lineChargeAmount) },
-    { key: 'lineAllowAmount', label: 'Line Allowance', render: (line) => formatCurrency(line.lineAllowAmount) },
-    { key: 'vatAmntAED', label: 'VAT', render: (line) => formatCurrency(line.vatAmntAED) },
-    { key: 'lineAmntAED', label: 'Line Total', className: 'font-medium', render: (line) => formatCurrency(line.lineAmntAED) }
+    { key: 'unitName', label: 'Unit', render: (line) => line.unitName },
+    // { key: 'itemPriceDiscount', label: 'Price Discount', render: (line) => formatNumber(line.itemPriceDiscount) },
+    // { key: 'lineChargeAmount', label: 'Line Charge', render: (line) => formatNumber(line.lineChargeAmount) },
+
   ].filter((column) => lineHeaderDataMap[column.key]);
   const hasVisibleInvoiceLineData = lineColumns.length > 0;
+  const documentAllowanceSection = renderSection('6. Document Allowances', documentAllowanceFields, 'bg-gray-subtle', 'grid-2');
+  const documentChargeSection = renderSection('7. Document Charges', documentChargeFields, 'bg-gray-subtle', 'grid-2');
 
   if (!isOpen) return null;
 
@@ -730,36 +961,37 @@ const InvoiceDetailsModal = ({ isOpen, onClose, invoice, invoiceId, documentType
           <div className="flex-row items-center gap-4">
             <button className="icon-btn" onClick={onClose}><X size={24} /></button>
             <h2 className="panel-title">{documentConfig.title} Details: {details?.InvoiceNumber || invoice?.InvoiceNumber || invoice?.InvNumber || invoiceId || ''}</h2>
-            {!isReadOnlyPurchase && getStatusBadge(details?.Status)}
+            {getStatusBadge(details?.Status)}
           </div>
           <div className="flex-row gap-2">
+            {canManageOutDocument && (
+              <button className="btn btn-outline" onClick={handleOpenOutDocumentModal}>
+                <Pencil size={16} /> Entry
+              </button>
+            )}
             <button className="btn btn-outline" onClick={handleDownloadPdf}>
               <Download size={16} /> PDF
             </button>
-            {!isReadOnlyPurchase && isFailedStatus && (
+            {isFailedStatus && (
               <button className="btn btn-outline" onClick={handleViewError}>
                 <AlertCircle size={16} /> Error
               </button>
             )}
-            {!isReadOnlyPurchase && (
-              <>
-                <button
-                  className="btn btn-outline"
-                  onClick={handleUpdateInvoice}
-                  disabled={isUpdating}
-                >
-                  <RotateCw size={16} />  {isUpdating ? 'Updating...' : ' Update'}
-                </button>
-                <button
-                  className="btn btn-primary"
-                  onClick={handleSendInvoice}
-                  disabled={isSending || isStatusThree}
-                >
-                  <Send size={16} /> {isSending ? 'Sending...' : isStatusThree ? 'Sent' : 'Send'}
-                </button>
-                <button className="btn btn-primary" onClick={handleExportXml}><Download size={16} /> Export XML</button>
-              </>
-            )}
+            <button
+              className="btn btn-outline"
+              onClick={handleUpdateInvoice}
+              disabled={isUpdating}
+            >
+              <RotateCw size={16} />  {isUpdating ? 'Updating...' : ' Update'}
+            </button>
+            <button
+              className="btn btn-primary"
+              onClick={handleSendInvoice}
+              disabled={isSending || isStatusThree}
+            >
+              <Send size={16} /> {isSending ? 'Sending...' : isStatusThree ? 'Sent' : 'Send'}
+            </button>
+            <button className="btn btn-primary" onClick={handleExportXml}><Download size={16} /> Export XML</button>
           </div>
         </div>
 
@@ -784,50 +1016,62 @@ const InvoiceDetailsModal = ({ isOpen, onClose, invoice, invoiceId, documentType
           )}
 
           <div className="flex-row gap-6">
-            {renderSection('5. Document Totals and Tax Breakdown', totalFields, 'flex-1 bg-gray-subtle', 'grid-2')}
-            {renderSection('6. Allowances and Charges', allowanceChargeFields, 'flex-1 bg-gray-subtle', 'grid-2')}
+            {renderDocumentTotalsSection()}
+            {(documentAllowanceSection || documentChargeSection) && (
+              <div className="invoice-detail-side-stack flex-1">
+                {documentAllowanceSection}
+                {documentChargeSection}
+              </div>
+            )}
           </div>
 
           <div className="flex-row gap-6">
-            {renderSection('7. References and Supporting Documents', referenceFields, 'flex-1', 'grid-2')}
-            {renderSection('8. Delivery Details', deliveryFields, 'flex-1', 'grid-2')}
+            {renderSection('8. References and Supporting Documents', referenceFields, 'flex-1', 'grid-2')}
+            {renderSection('9. Delivery Details', deliveryFields, 'flex-1', 'grid-2')}
           </div>
 
-          {renderSection('9. Tax Representative Details', taxRepresentativeFields, '', 'grid-3')}
+          {renderSection('10. Tax Representative Details', taxRepresentativeFields, '', 'grid-3')}
 
           {hasVisibleInvoiceLineData && (
-          <div className="info-section">
-            <h3 className={getSectionTitleClass(hasInvoiceLinesData)}>10. {documentConfig.title} Lines</h3>
-            <div className="table-responsive">
-              <table className="lines-table">
-                <thead>
-                  <tr>
-                    {lineColumns.map((column) => (
-                      <th key={column.key} className={getTableHeaderClass(true)}>{column.label}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {lineItems.map((line, idx) => (
-                    <tr key={idx}>
+            <div className="info-section">
+              <h3 className={getSectionTitleClass(hasInvoiceLinesData)}>11. {documentConfig.title} Lines</h3>
+              <div className="table-responsive">
+                <table className="lines-table">
+                  <thead>
+                    <tr>
                       {lineColumns.map((column) => (
-                        <td key={column.key} className={column.className || undefined}>
-                          {column.render(line)}
-                        </td>
+                        <th key={column.key} className={getTableHeaderClass(true)}>{column.label}</th>
                       ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-              <div className="lines-footer">
-                <span className="text-sm text-secondary">Displaying {lineItems.length} records. If no lines, blank as per data.</span>
+                  </thead>
+                  <tbody>
+                    {lineItems.map((line, idx) => (
+                      <tr key={idx}>
+                        {lineColumns.map((column) => (
+                          <td key={column.key} className={column.className || undefined}>
+                            {column.render(line)}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div className="lines-footer">
+                  <span className="text-sm text-secondary">Displaying {lineItems.length} records. If no lines, blank as per data.</span>
+                </div>
               </div>
             </div>
-          </div>
           )}
 
         </div>
       </div>
+      <SupportingDocumentEntryModal
+        isOpen={isOutDocumentModalOpen}
+        onClose={() => setIsOutDocumentModalOpen(false)}
+        invoiceNumber={currentInvoiceNumber}
+        documentConfig={documentConfig}
+        onSaved={() => loadInvoiceDetails(currentInvoiceNumber)}
+      />
     </>
   );
 };

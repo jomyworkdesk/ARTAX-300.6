@@ -1,10 +1,11 @@
 import { useState, useEffect, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { ChevronDown, Eye, RefreshCw, Send, Search } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowRight, ChevronDown, Eye, RefreshCw, Send, Search, RotateCw } from 'lucide-react';
 import InvoiceDetailsModal from '../components/Invoices/InvoiceDetailsModal';
 import { useSnackbar } from '../components/Snackbar';
-import { API_BASE_URL, apiFetch } from '../services/apiService';
-import { getSendUrl } from '../utils/documentTypeConfig';
+import { API_BASE_URL, apiFetch, validateSendConfiguration } from '../services/apiService';
+import { getDocumentTypeConfig, getSendUrl } from '../utils/documentTypeConfig';
+
 import '../Styles/Errors.css';
 
 const formatDate = (value) => {
@@ -24,7 +25,7 @@ const formatDateTime = (value) => {
   if (!value) return '';
   try {
     const date = new Date(value);
-    date.setHours(date.getHours() + 4);
+    date.setHours(date.getHours() - 4);
 
     return date.toLocaleString('en-US', {
       year: 'numeric',
@@ -38,12 +39,11 @@ const formatDateTime = (value) => {
   }
 };
 
-const formatAmount = (value, currencyCode = 'AED') => {
+const formatAmount = (value) => {
   const num = Number(value) || 0;
-  const currency = String(currencyCode || 'AED').trim().toUpperCase();
   return new Intl.NumberFormat('en-AE', {
     style: 'currency',
-    currency
+    currency: 'AED'
   }).format(num);
 };
 
@@ -60,9 +60,15 @@ const formatRefreshTime = (value) =>
 const getStatusClass = (status) => {
   const normalized = String(status || '').toLowerCase();
   if (normalized.includes('success')) return 'success';
-  if (normalized.includes('fail') || normalized.includes('error')) return 'error';
-  if (normalized.includes('sent') || normalized.includes('pending')) return 'warning';
+  if (normalized.includes('fail')) return 'error';
+  if (normalized.includes('error') || normalized.includes('sent') || normalized.includes('pending')) return 'warning';
   return 'neutral';
+};
+
+const getDocumentStatusLabel = (status) => {
+  if (status === 6 || status === '6') return 'Error';
+  if (status === 4 || status === '4') return 'Failed';
+  return status || 'Error';
 };
 
 const getDateInputValue = (value) => {
@@ -74,6 +80,7 @@ const getDateInputValue = (value) => {
 
 const Errors = () => {
   const snackbar = useSnackbar();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const initialInvoiceNumber = searchParams.get('invnum') || searchParams.get('q') || '';
   const initialFromDate = getDateInputValue(searchParams.get('fromDate'));
@@ -90,6 +97,8 @@ const Errors = () => {
   const [responseLogsLoading, setResponseLogsLoading] = useState(false);
   const [expandedLogId, setExpandedLogId] = useState(null);
   const [lastRefreshedAt, setLastRefreshedAt] = useState(null);
+  const [isUpdating, setIsUpdating] = useState(false);
+  const documentConfig = getDocumentTypeConfig('invoice');
 
   // Date filter (InvDate)
   const [startDate, setStartDate] = useState(() => {
@@ -162,6 +171,8 @@ const Errors = () => {
 
     setSending(true);
     try {
+      await validateSendConfiguration();
+
       const response = await apiFetch(
         getSendUrl('invoice', targetError.id),
         {
@@ -203,13 +214,15 @@ const Errors = () => {
 
       const matchedInvoices = (Array.isArray(data) ? data : []).map((inv) => {
         const invoiceNo = inv.InvNumber ?? inv.INVNUMBER ?? '';
+        const status = getDocumentStatusLabel(inv.Status ?? inv.STATUS ?? inv.status);
+
         return {
           id: invoiceNo,
           client: inv.buyer_name ?? inv.BUYER_NAME ?? '',
           date: formatDate(inv.InvDate ?? inv.INVDATE),
-          amount: formatAmount(inv.AMOUNT, inv.TaxAccountCurrency || inv.tax_account_currency),
-          errorCode: 'Status 4',
-          status: 'Failed',
+          amount: formatAmount(inv.AMOUNT),
+          errorCode: 'Status 6',
+          status,
           type: inv.EInvoiceType ?? inv.EINVOICETYPE ?? '',
           rawData: inv
         };
@@ -268,10 +281,64 @@ const Errors = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedError]);
 
+  const handleUpdateInvoice = async () => {
+    const selectedRawData = selectedErrorData?.rawData || {};
+    const invoiceNumber =
+      selectedRawData.InvoiceNumber ||
+      selectedRawData.InvNumber ||
+      selectedRawData.INVNUMBER ||
+      selectedErrorData?.id ||
+      selectedError ||
+      '';
+    const autoIndex = selectedRawData.AutoIndex ?? selectedRawData.AUTOINDEX ?? null;
+
+    if (!invoiceNumber) {
+      snackbar.error(`${documentConfig.title} number is missing`);
+      return;
+    }
+
+    setIsUpdating(true);
+
+    try {
+      const response = await apiFetch(`${API_BASE_URL}/invoice/update`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          invoiceNumbers: [{
+            InvNumber: invoiceNumber,
+            AutoIndex: autoIndex,
+            DocType: documentConfig.docType
+          }],
+          docType: documentConfig.docType
+        })
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Failed to update invoice');
+      }
+
+      const refreshedSelectedError = await fetchErrors({
+        targetInvoiceNumber: invoiceNumber
+      });
+      await fetchResponseLogs(refreshedSelectedError || invoiceNumber);
+      snackbar.success(data.message || `${documentConfig.itemLabel} ${invoiceNumber} synchronized successfully`);
+    } catch (err) {
+      console.error('Invoice update error', err);
+      snackbar.error(`Failed to synchronize ${documentConfig.itemLabel.toLowerCase()}: ${err.message}`);
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+
   return (
     <div className="errors-page">
       <div className="page-header">
-        <h1 className="page-title">Failed Documents</h1>
+        <h1 className="page-title">Artax Documents Errors</h1>
         <div className="failed-documents-refresh">
           <span className="last-refresh-time">
             Last Synced: {formatRefreshTime(lastRefreshedAt)}
@@ -281,8 +348,8 @@ const Errors = () => {
             type="button"
             onClick={handleRefresh}
             disabled={loading || responseLogsLoading}
-            title="Refresh failed documents"
-            aria-label="Refresh failed documents"
+            title="Refresh Artax Documents Errors"
+            aria-label="Refresh Artax Documents Errors"
           >
             <RefreshCw size={16} className={loading || responseLogsLoading ? 'refresh-icon spinning' : 'refresh-icon'} />
             {loading || responseLogsLoading ? 'Refreshing...' : 'Refresh'}
@@ -294,7 +361,7 @@ const Errors = () => {
         {/* Left Panel: List */}
         <div className="card left-panel">
           <div className="panel-header">
-            <h2>Failed Document List</h2>
+            <h2>Error Document List</h2>
           </div>
 
           <div className="table-controls">
@@ -343,20 +410,30 @@ const Errors = () => {
                   <th>Date</th>
                   <th>Customer</th>
                   <th>Amount</th>
+                  {/* <th>Status</th> */}
                   <th className="text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan="5" style={{ textAlign: 'center', padding: '20px' }}>
+                    <td colSpan="6" style={{ textAlign: 'center', padding: '20px' }}>
                       Loading...
                     </td>
                   </tr>
                 ) : pagedErrors.length === 0 ? (
                   <tr>
-                    <td colSpan="5" style={{ textAlign: 'center', padding: '20px', color: 'var(--text-secondary)' }}>
-                      No failed invoices found
+                    <td colSpan="6" style={{ textAlign: 'center', padding: '20px', color: 'var(--text-secondary)' }}>
+                      <div className="empty-error-message">
+                        <span>No Error invoices found. Check failed invoices instead.</span>
+                        <button
+                          className="btn btn-warning"
+                          type="button"
+                          onClick={() => navigate('/failed')}
+                        >
+                          Go to Failed <ArrowRight size={16} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ) : (
@@ -370,6 +447,9 @@ const Errors = () => {
                       <td className="text-secondary">{err.date}</td>
                       <td>{err.client}</td>
                       <td className="font-medium">{err.amount}</td>
+                      {/* <td>
+                        <span className={`badge ${getStatusClass(err.status)}`}>{err.status}</span>
+                      </td> */}
                       <td className="text-right">
                         <div className="row-action-buttons">
                           <button
@@ -407,7 +487,7 @@ const Errors = () => {
 
           <div className="table-footer">
             <span className="text-secondary text-sm">
-              Showing {totalCount === 0 ? 0 : (page - 1) * PAGE_SIZE + 1}-{Math.min(page * PAGE_SIZE, totalCount)} of {totalCount} failed
+              Showing {totalCount === 0 ? 0 : (page - 1) * PAGE_SIZE + 1}-{Math.min(page * PAGE_SIZE, totalCount)} of {totalCount} Error
             </span>
             {/* Static pagination controls */}
             <div className="pagination">
@@ -453,6 +533,15 @@ const Errors = () => {
               <button
                 className="btn btn-outline"
                 type="button"
+                onClick={handleUpdateInvoice}
+                disabled={!selectedErrorData || isUpdating}
+              >
+                <RotateCw size={16} /> {isUpdating ? 'Updating...' : 'Update'}
+              </button>
+
+              <button
+                className="btn btn-outline"
+                type="button"
                 onClick={() => openInvoiceModal(selectedErrorData?.id)}
                 disabled={!selectedErrorData}
               >
@@ -476,6 +565,10 @@ const Errors = () => {
                   <span className="info-label">Document Type</span>
                   <span className="info-value">{selectedErrorData.type || '-'}</span>
                 </div>
+                {/* <div className="info-block">
+                  <span className="info-label">Status</span>
+                  <span className={`badge ${getStatusClass(selectedErrorData.status)}`}>{selectedErrorData.status}</span>
+                </div> */}
               </div>
 
               <div className="error-trace-container">

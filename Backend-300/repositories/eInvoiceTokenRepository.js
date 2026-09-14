@@ -1,7 +1,8 @@
 const db = require("../db");
+const { resolveIdentifier } = require("../config/databaseSchema");
 
 let tokenLogTableReady = false;
-const tokenLogTableName = "e_invoicetokenlog";
+const tokenLogTableName = resolveIdentifier("e_invoicetokenlog").replace(/'/g, "''");
 
 const normalizeText = (value) => {
     if (value === null || value === undefined || value === "") {

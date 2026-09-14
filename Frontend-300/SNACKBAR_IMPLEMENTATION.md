@@ -205,7 +205,7 @@ validations.showInfo(message)
    - Clients.jsx
    - Settings.jsx
    - Configure.jsx
-   - Errors.jsx
+   - Failed.jsx
    - Any others with validation
 
 2. **Optionally migrate** the Login page from inline toast to global snackbar

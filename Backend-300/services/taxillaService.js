@@ -1,18 +1,16 @@
 const tokenRepository = require("../repositories/eInvoiceTokenRepository");
 const responseRepository = require("../repositories/eInvoiceResponseRepository");
 const queueRepository = require("../repositories/eInvoiceQueueRepository");
-const artaxCloudService = require("./artaxCloudService");
+const errorRepository = require("../repositories/eInvoiceErrorRepository");
+const { sendInvoiceValidationErrorMail } = require("./invoiceValidationErrorMailerService");
 
-const TAXILLA_TOKEN_URL =
-    process.env.TAXILLA_TOKEN_URL;
-const TAXILLA_OUTBOUND_URL =
-    process.env.TAXILLA_OUTBOUND_URL;
+const TAXILLA_TOKEN_URL = process.env.TAXILLA_TOKEN_URL;
+const TAXILLA_OUTBOUND_URL = process.env.TAXILLA_OUTBOUND_URL;
+const OUTBOUND_USER_AGENT = process.env.OUTBOUND_USER_AGENT;
 
 const getClientId = () => process.env.TAXILLA_CLIENT_ID;
-const getClientSecret = () =>
-    process.env.TAXILLA_CLIENT_SECRET;
+const getClientSecret = () => process.env.TAXILLA_CLIENT_SECRET;
 
-const OUTBOUND_USER_AGENT = "ARTAX 300";
 
 const runInBackground = (taskName, task) => {
     Promise.resolve()
@@ -46,13 +44,12 @@ const extractInvoiceNumberFromXml = (xml) => {
     if (!xml) return null;
     const text = String(xml);
 
-    // Invoice: <doc:Invoice ...><cbc:ID>INV_NO</cbc:ID>
-    let match = text.match(/<doc:Invoice[\s\S]*?<cbc:ID>([^<]+)<\/cbc:ID>/i);
+    // Invoice can be emitted as doc:Invoice in normal XML or ubl:Invoice inside TaxData.
+    let match = text.match(/<(?:[\w.-]+:)?Invoice\b[\s\S]*?<cbc:ID>([^<]+)<\/cbc:ID>/i);
     if (match?.[1]) return match[1].trim();
 
-    // CreditNote: <CreditNote ...><cbc:ID>CREDIT_NO</cbc:ID>
-    match = text.match(/<CreditNote[\s\S]*?<cbc:ID>([^<]+)<\/cbc:ID>/i);
-        return match[1].trim();
+    match = text.match(/<(?:[\w.-]+:)?CreditNote\b[\s\S]*?<cbc:ID>([^<]+)<\/cbc:ID>/i);
+    if (match?.[1]) return match[1].trim();
 
     return null;
 };
@@ -356,35 +353,59 @@ const updateQueueFromResponse = async ({ responseLog, fallbackInstanceIdentifier
     });
 };
 
-const normalizeStatus = (status) =>
-    String(status || "")
-        .replace(/[^a-z0-9]/gi, "")
-        .toUpperCase();
-
 const isValidationErrorStatus = (status) =>
-    normalizeStatus(status) === "VALIDATIONERROR";
+    String(status || "").trim().toUpperCase() === "VALIDATION_ERROR";
 
-const notifyArtaxValidationError = async ({
-    responseLog,
-    fallbackInstanceIdentifier,
+const sendValidationErrorNotification = async ({
+    instanceIdentifier,
     invNumber,
     docType
 }) => {
-    if (!isValidationErrorStatus(responseLog.status)) return;
-
     const details = await responseRepository.getValidationErrorNotificationDetails({
-        instanceIdentifier: responseLog.instanceIdentifier || fallbackInstanceIdentifier,
+        instanceIdentifier,
         invNumber,
         docType
     });
 
     if (!details) {
-        console.error("Artax validation error notification skipped: response log details not found");
-        return;
+        throw new Error(`No validation error details found for ${instanceIdentifier || invNumber}`);
     }
 
-    await artaxCloudService.postInvoiceValidationError(details);
+    const errorLogId = await errorRepository.insertValidationError({
+        instanceIdentifier: details.InstanceIdentifier,
+        invNumber: details.InvNumber,
+        errorAt: details.ErrorAt,
+        error: details.Error,
+        customer: details.Customer,
+        status: details.Status || details.status,
+        invoiceAmt: details.InvoiceAmt,
+        invDate: details.InvDate
+    });
+
+    try {
+        const mailResult = await sendInvoiceValidationErrorMail(details);
+        if (!mailResult.delivered) {
+            const error = new Error(`Validation error mail was not delivered to ${mailResult.to}`);
+            error.providerMessageId = mailResult.messageId;
+            throw error;
+        }
+
+        await errorRepository.markMailSuccess({
+            id: errorLogId,
+            toMail: mailResult.to,
+            providerMessageId: mailResult.messageId
+        });
+        return mailResult;
+    } catch (error) {
+        await errorRepository.markMailFailure({
+            id: errorLogId,
+            providerMessageId: error.providerMessageId
+        });
+        throw error;
+    }
 };
+
+
 
 const sendXmlWithToken = async ({ xml, token, createdBy, invNumber, docType }) => {
     // Prefer InstanceIdentifier inside the XML. If missing, generate using invnumber-issueDate-timestamp
@@ -454,14 +475,16 @@ const sendXmlWithToken = async ({ xml, token, createdBy, invNumber, docType }) =
 
     await responseRepository.saveResponseLog(persistedResponseLog);
 
-    runInBackground("Artax validation error notification", () => {
-        return notifyArtaxValidationError({
-            responseLog: persistedResponseLog,
-            fallbackInstanceIdentifier: instanceIdentifier,
-            invNumber,
-            docType
+    if (isValidationErrorStatus(persistedResponseLog.status)) {
+        runInBackground("Taxilla validation error mail", () => {
+            return sendValidationErrorNotification({
+                instanceIdentifier: persistedResponseLog.instanceIdentifier,
+                invNumber: invNumber || extractInvoiceNumberFromXml(xml),
+                docType
+            });
         });
-    });
+    }
+
 
     if (!response.ok) {
         throw new Error(buildErrorMessage("Failed to send XML to Taxilla", response, data));
@@ -482,13 +505,14 @@ const sendXml = async ({ xml, createdBy }) => {
 };
 
 const sendGeneratedXml = async ({ generateXml, createdBy, invNumber, docType }) => {
-    const token = await requestAccessToken({ createdBy });
     const xml = await generateXml();
+    const token = await requestAccessToken({ createdBy });
     return sendXmlWithToken({ xml, token, createdBy, invNumber, docType });
 };
 
 module.exports = {
     getCreatedBy,
+    requestAccessToken,
     sendXml,
     sendGeneratedXml
 };

@@ -1,5 +1,8 @@
 const db = require("../db");
 const SYNC_BATCH_SIZE = 2;
+const SPEC_IDENTIFIER = "urn:peppol:pint:billing-1@ae-1";
+const BUSINESS_PROCESS_TYPE = "urn:peppol:bis:billing";
+const VAT_TAX_SCHEME_CODE = "VAT";
 
 const buildSqlStringList = (values) =>
     values
@@ -8,41 +11,31 @@ const buildSqlStringList = (values) =>
         .join(",");
 
 const normalizeAutoIndex = (value) => {
-    if (value === null || value === undefined || value === "") return null;
     const autoIndex = Number(value);
     return Number.isFinite(autoIndex) ? autoIndex : null;
-};
-
-const getSourceRowKey = ({ QueueID, DocType, ReferenceNumber }) => {
-    const queueId = normalizeAutoIndex(QueueID);
-    if (queueId !== null) return `queue:${queueId}`;
-
-    return `document:${DocType ?? ""}:${ReferenceNumber}`;
 };
 
 const buildDocFilter = (documents) =>
     documents
         .filter((doc) => {
-            const queueId = normalizeAutoIndex(doc?.QueueID);
             const autoIndex = normalizeAutoIndex(doc?.AutoIndex);
-            return queueId !== null
-                || autoIndex !== null
+            return autoIndex !== null
                 || (doc?.InvNumber !== null && doc?.InvNumber !== undefined && doc?.InvNumber !== "");
         })
         .map((doc) => {
-            const queueId = normalizeAutoIndex(doc.QueueID);
             const autoIndex = normalizeAutoIndex(doc.AutoIndex);
-
-            if (queueId !== null) {
-                return `(EQ.QueueID = ${queueId})`;
-            }
+            const invNumber = String(doc.InvNumber).replace(/'/g, "''");
+            const docType = Number(doc.DocType);
 
             if (autoIndex !== null) {
-                return `(EQ.AutoIndex = ${autoIndex})`;
+                return `(I.AutoIndex = ${autoIndex})`;
             }
 
-            const invNumber = String(doc.InvNumber).trim().replace(/'/g, "''");
-            return `(RTRIM(EQ.InvNumber) = '${invNumber}')`;
+            if (!Number.isFinite(docType)) {
+                return `(I.InvNumber = '${invNumber}')`;
+            }
+
+            return `(I.InvNumber = '${invNumber}' AND I.DocType = ${docType})`;
         })
         .join(" OR ");
 
@@ -55,74 +48,68 @@ const toDecimal = (value, fallback = 0) => {
     return Number.isFinite(decimal) ? decimal : fallback;
 };
 
-// Sage provides the issue date but not the invoice period.  The e-invoice
-// period is the complete calendar month containing that issue date.
-const getInvoicePeriod = (invoiceIssueDate) => {
-    const match = String(invoiceIssueDate || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    if (!match) {
-        return { start: null, end: null };
-    }
-
-    const year = Number(match[1]);
-    const month = Number(match[2]);
-    const day = Number(match[3]);
-    const issueDate = new Date(Date.UTC(year, month - 1, day));
-
-    if (
-        month < 1 || month > 12 || day < 1 ||
-        issueDate.getUTCFullYear() !== year ||
-        issueDate.getUTCMonth() !== month - 1 ||
-        issueDate.getUTCDate() !== day
-    ) {
-        return { start: null, end: null };
-    }
-
-    const formatDate = (date) => date.toISOString().slice(0, 10);
-    return {
-        start: formatDate(new Date(Date.UTC(year, month - 1, 1))),
-        end: formatDate(new Date(Date.UTC(year, month, 0)))
-    };
+const toDbString = (value) => {
+    if (value === null || value === undefined || value === "") return null;
+    return String(value).trim();
 };
 
-const buildDecimalValues = (row) => ({
-    contract_value: toDecimal(row.ContractValue),
-    doc_allow_percent: toDecimal(row.DocAllowPercent),
-    doc_allow_amount: toDecimal(row.DocAllowAmount),
-    doc_allow_base_amount: toDecimal(row.DocAllowBaseAmount),
-    doc_allow_vat_rate: toDecimal(row.DocAllowVatRate),
-    doc_charge_percent: toDecimal(row.DocChargePercent),
-    doc_charge_amount: toDecimal(row.DocChargeAmount),
-    doc_charge_base_amount: toDecimal(row.DocChargeBaseAmount),
-    doc_charge_vat_rate: toDecimal(row.DocChargeVatRate),
-    calculation_rate: toDecimal(row.CalculationRate),
-    invoice_total_tax_amt: toDecimal(row.InvTotTax),
-    vat_cat_taxable_amt: toDecimal(row.TotalInvoiceAmt),
-    vat_cat_tax_amt: toDecimal(row.InvTotTax),
-    vat_cat_rate: toDecimal(row.ItemVatPrice),
-    invoice_total_vat_tax_currency: toDecimal(row.InvTotTax),
-    invoice_line_net_total: toDecimal(row.InvTotExcl),
-    invoice_total_without_tax: toDecimal(row.InvTotExcl),
-    invoice_total_with_tax: toDecimal(row.InvTotIncl),
-    total_doc_allowances: toDecimal(row.TotalDocAllowances),
-    total_doc_charges: toDecimal(row.TotalDocCharges),
-    paid_amount: toDecimal(row.PaidAmount),
-    rounding_amount: toDecimal(row.RoundingAmount),
-    amount_due: toDecimal(row.InvTotIncl),
-    invoiced_qty: toDecimal(row.InvoicedQuantity),
-    invoice_line_net_amt: toDecimal(row.LineExtensionAmount),
-    line_allow_percent: toDecimal(row.LineAllowPercent),
-    line_allow_amount: toDecimal(row.LineAllowAmount),
-    line_allow_base_amount: toDecimal(row.LineAllowBaseAmount),
-    line_charge_percent: toDecimal(row.LineChargePercent),
-    line_charge_amount: toDecimal(row.LineChargeAmount),
-    line_charge_base_amount: toDecimal(row.LineChargeBaseAmount),
-    item_vat_rate: toDecimal(row.ItemVatPrice),
-    item_price_base_qty: toDecimal(row.ItemPriceBaseQty, 1),
-    item_price_discount: toDecimal(row.ItemPriceDiscount),
-    item_gross_price: toDecimal(row.LineTotal),
-    invoice_line_amt_aed: toDecimal(row.LineTotal),
-    vat_line_amt_aed: toDecimal(row.LineTax)
-});
+const calculatePercent = (amount, baseAmount) => {
+    const base = toDecimal(baseAmount);
+    if (base === 0) return null;
+    return (toDecimal(amount) / base) * 100;
+};
+
+const getInvoiceTypeCode = (docType) => Number(docType) === 1 ? "381" : "380";
+
+const buildDecimalValues = (row) => {
+    const applyDocumentChargeToVatBreakdown = Number(row.ApplyDocumentChargeToVatBreakdown) === 1;
+    const vatCatDocChargeAmount = applyDocumentChargeToVatBreakdown
+        ? toDecimal(row.DocChargeAmount)
+        : 0;
+    const vatCatDocChargeTaxAmount = applyDocumentChargeToVatBreakdown
+        ? toDecimal(row.DocChargeTaxAmount)
+        : 0;
+
+    return {
+        contract_value: toDecimal(row.ContractValue),
+        doc_allow_percent: toDecimal(row.DocAllowPercent),
+        doc_allow_amount: toDecimal(row.DocAllowAmount),
+        doc_allow_base_amount: toDecimal(row.DocAllowBaseAmount),
+        doc_allow_vat_rate: toDecimal(row.DocAllowVatRate),
+        doc_charge_percent: toDecimal(row.DocChargePercent),
+        doc_charge_amount: toDecimal(row.DocChargeAmount),
+        doc_charge_base_amount: toDecimal(row.DocChargeBaseAmount),
+        doc_charge_vat_rate: toDecimal(row.DocChargeVatRate),
+        calculation_rate: toDecimal(row.CalculationRate),
+        invoice_total_tax_amt: toDecimal(row.InvTotTax),
+        vat_cat_taxable_amt: toDecimal(row.LineExtensionAmount) + vatCatDocChargeAmount,
+        vat_cat_tax_amt: toDecimal(row.LineTax) + vatCatDocChargeTaxAmount,
+        vat_cat_rate: toDecimal(row.ItemVatPrice),
+        invoice_total_vat_tax_currency: toDecimal(row.InvTotTaxCurrency, toDecimal(row.InvTotTax)),
+        invoice_line_net_total: toDecimal(row.VatCatTaxableAmtTotal, toDecimal(row.InvTotExclDEx)),
+        invoice_total_without_tax: toDecimal(row.InvTotExcl),
+        invoice_total_with_tax: toDecimal(row.InvTotIncl),
+        total_doc_allowances: toDecimal(row.TotalDocAllowances),
+        total_doc_charges: toDecimal(row.TotalDocCharges),
+        paid_amount: toDecimal(row.PaidAmount),
+        rounding_amount: toDecimal(row.RoundingAmount),
+        amount_due: toDecimal(row.InvTotIncl),
+        invoiced_qty: toDecimal(row.InvoicedQuantity),
+        invoice_line_net_amt: toDecimal(row.LineExtensionAmount),
+        line_allow_percent: toDecimal(row.LineAllowPercent),
+        line_allow_amount: toDecimal(row.LineAllowAmount),
+        line_allow_base_amount: toDecimal(row.LineAllowBaseAmount),
+        line_charge_percent: toDecimal(row.LineChargePercent),
+        line_charge_amount: toDecimal(row.LineChargeAmount),
+        line_charge_base_amount: toDecimal(row.LineChargeBaseAmount),
+        item_vat_rate: toDecimal(row.ItemVatPrice),
+        item_price_base_qty: toDecimal(row.ItemPriceBaseQty, 1),
+        item_price_discount: toDecimal(row.ItemPriceDiscount),
+        item_gross_price: toDecimal(row.PriceExcl),
+        invoice_line_amt_aed: toDecimal(row.LineTotal),
+        vat_line_amt_aed: toDecimal(row.LineTax)
+    };
+};
 
 const lockPendingQueue = async (client = db) => {
     const result = await client.query`
@@ -131,18 +118,12 @@ const lockPendingQueue = async (client = db) => {
             FROM E_InvoiceQueue q
             WHERE ISNULL(q.IsInvoiced, 0) = 0
               AND ISNULL(q.IsProcessing, 0) = 0
-              AND (
-                  (q.DocType = 4 AND EXISTS (
-                      SELECT 1
-                      FROM OEINVH OE
-                      WHERE OE.INVUNIQ = q.AutoIndex
-                  ))
-                  OR
-                  (q.DocType = 1 AND EXISTS (
-                      SELECT 1
-                      FROM OECRDH CR
-                      WHERE CR.CRDUNIQ = q.AutoIndex
-                  ))
+              AND EXISTS (
+                  SELECT 1
+                  FROM InvNum I
+                  WHERE I.AutoIndex = q.AutoIndex
+                    AND I.DocType = q.DocType
+                    AND I.DocState = 4
               )
             ORDER BY QueueID ASC
         )
@@ -168,311 +149,315 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
             }
     );
 
+    const invNumbers = normalizedDocuments.map((doc) => doc.InvNumber);
+    const inClause = buildSqlStringList(invNumbers);
     const docFilter = buildDocFilter(normalizedDocuments);
 
-    if (!docFilter) return [];
+    if (!inClause || !docFilter) return [];
 
     const sellerRows = await client.queryUnsafe(`
         SELECT TOP (1)
-            CS.ElectronicAddress AS SellerElectronicAddress,
-            CS.ElectronicSchemeID AS SellerElectronicSchemeId,
-            CS.SellerIdentifier AS SellerId,
-            CS.SchemeID AS SellerSchemeId,
-            CO.LEGALNAME AS SellerTradeName,
-            CO.CONAME AS SellerName,
-            CO.ADDR01 AS SellerAddressline1,
-            CO.ADDR02 AS SellerAddressline2,
-            CO.ADDR03 AS SellerAddressline3,
-            CO.CITY AS SellerCity,
-            CO.POSTAL AS SellerPostCode,
-            CS.CountrySubdivision AS SellerCountrySubdivision,
-            CS.CountryCode AS SellerCountryCode,
-            CO.TAXNBR AS SellerVatId,
-            CS.VATSchemeCode AS SellerTaxSchemeCode,
-            CS.LegalRegistrationID AS SellerLegalRegistrationId,
-            CS.LegalSchemeID AS SellerLegalSchemeId,
-            CS.AuthorityName AS SellerAuthorityName,
-            CS.PassportIssuingCountry AS SellerPassportCountryCode,
-            CS.LegalRegistrationType AS SellerLegalRegistrationType,
-            CO.CONTACT AS SellerContactPoint,
-            CS.ContactEmail AS SellerContactEmail,
-            CO.PHONE AS SellerContactPhone
-        FROM CSCOM CO
-        LEFT JOIN E_Seller CS ON CO.ORGID = CS.OrgID
-        ORDER BY CO.ORGID
+            S.[ElectronicAddress] AS SellerElectronicAddress,
+            EAS.VALUE AS SellerElectronicSchemeId,
+            S.[SellerIdentifier] AS SellerId,
+            EAS.VALUE AS SellerSchemeId,
+            S.[LEGALNAME] AS SellerTradeName,
+            E.Name AS SellerName,
+            E.[PhAddress1] AS SellerAddressline1,
+            E.[PhAddress2] AS SellerAddressline2,
+            E.[PhAddress3] AS SellerAddressline3,
+            S.city AS SellerCity,
+            E.PhPostalCode AS SellerPostCode,
+            S.[CountrySubdivision] AS SellerCountrySubdivision,
+            S.[CountryCode] AS SellerCountryCode,
+            S.[TAXNBR] AS SellerVatId,
+            S.[VATSchemeCode] AS SellerTaxSchemeCode,
+            S.[LegalRegistrationID] AS SellerLegalRegistrationId,
+            EAS.VALUE AS SellerLegalSchemeId,
+            S.[AuthorityName] AS SellerAuthorityName,
+            S.[PassportIssuingCountry] AS SellerPassportCountryCode,
+            S.[LegalRegistrationType] AS SellerLegalRegistrationType,
+            E.[ContactPerson] AS SellerContactPoint,
+            E.[StrSpare1] AS SellerContactEmail,
+            E.[Telephone1] AS SellerContactPhone
+        FROM Entities E
+        LEFT JOIN E_SELLER S ON E.[idEntities] = S.[idEntities]
+        LEFT JOIN [EM_ElectronicAddressScheme_Ces] EAS ON S.[ElectronicSchemeID] = EAS.[Mapped]
+        ORDER BY E.idEntities DESC
     `);
 
     const headerRows = await client.queryUnsafe(`
         SELECT
-            EQ.QueueID AS QueueID,
-            EQ.DocType AS DocType,
+            YEAR(P.dPeriodDate) AS FinancialYear,
+            CONVERT(varchar(10), DATEFROMPARTS(YEAR(P.dPeriodDate), MONTH(P.dPeriodDate), 1), 23) AS InvoicePeriodStart,
+            CONVERT(varchar(10), P.dPeriodDate, 23) AS InvoicePeriodEnd,
+            I.AutoIndex AS ReferenceNumber,
+            I.InvDate AS InvoiceIssueDate,
+            CONVERT(varchar(8), I.CreatedTime, 108) AS InvoiceIssueTime,
+            I.InvNumber AS InvoiceNumber,
+            I.DeliveryDate AS ActualDeliveryDate,
+            I.[Address1] AS DeliverToAddrLine1,
+            I.[Address2] AS DeliverToAddrLine2,
+            I.[Address3] AS DeliverToAddrLine3,
+            I.[Address4] AS DeliverToCity,
+            I.[Address5] AS DeliverToPostCode,
+            DEA.[Value] AS DeliverToSchemeId,
+            I.[ucIDSOrdLocationIdentifier] AS DeliverToLocationId,
+            DCO.[Value] AS DeliverToCountryCode,
+            I.[ucIDSOrdDeliveryState] AS DeliverToCountrySubdivision,
+            I.[ucIDSOrdDeliveryParty] AS DeliverToPartyName,
+            I.[ucIDSOrdDeliveryPartyId] AS DeliverToPartyId,
+            I.DueDate AS InvoicePaymentDueDate,
             CASE
-                WHEN EQ.DocType = 4 THEN 'Sale Order'
-                ELSE 'Credit Note'
-            END AS EInvoiceType,
-            OE.INVUNIQ AS ReferenceNumber,
-            CONVERT(VARCHAR(10), CONVERT(DATE, CAST(OE.INVDATE AS VARCHAR(8))), 23) AS InvoiceIssueDate,
-            CONVERT(VARCHAR(8), EQ.CreatedAt, 108) AS InvoiceIssueTime,
-            OE.INVNUMBER AS InvoiceNumber,
-            CAST(NULL AS VARCHAR(10)) AS InvoicePeriodStart,
-            CAST(NULL AS VARCHAR(10)) AS InvoicePeriodEnd,
-            CONVERT(VARCHAR(10), CONVERT(DATE, CAST(OE.INVDATE AS VARCHAR(8))), 23) AS ActualDeliveryDate,
-            CONVERT(VARCHAR(10), CONVERT(DATE, CAST(AR.DATEDUE AS VARCHAR(8))), 23) AS InvoicePaymentDueDate,
-            OE.INSOURCURR AS InvoiceCurrencyCode,
-            OE.INHOMECURR AS TaxAccountCurrency,
-            OE.INRATE AS CalculationRate,
-            CASE
-                WHEN UPPER(LTRIM(RTRIM(ISNULL(OE.INSOURCURR, '')))) <> 'AED'
-                    THEN OE.INSOURCURR
-                ELSE NULL
-            END AS SourceCurrencyCode,
-            CASE
-                WHEN UPPER(LTRIM(RTRIM(ISNULL(OE.INSOURCURR, '')))) <> 'AED'
-                    THEN OE.INHOMECURR
-                ELSE NULL
-            END AS TargetCurrencyCode,
-            OE1.VALUE AS TransactionCode,
-            OE2.VALUE AS InvoiceTypeCode,
-            OE.REFERENCE AS InvoiceNote,
-            CAST(NULL AS VARCHAR(50)) AS CreditNoteReasonCode,
-            CAST(NULL AS VARCHAR(100)) AS PrecedingInvoiceRef,
-            CAST(NULL AS VARCHAR(10)) AS PrecedingInvoiceDate,
-            OE.INVETAXTOT AS InvTotTax,
-            OE.INVNET AS InvTotExcl,
-            OE.INVNETWTX AS InvTotIncl,
+                WHEN I.ForeignCurrencyID = 0 THEN 'AED'
+                ELSE CUR.VALUE
+            END AS InvoiceCurrencyCode,
+            CASE WHEN I.ForeignCurrencyID <> 0 THEN 'AED' ELSE NULL END AS TaxAccountCurrency,
+            CASE WHEN I.ForeignCurrencyID <> 0 THEN 'AED' ELSE NULL END AS InvoiceObjIdentifier,
+            CASE WHEN I.ForeignCurrencyID <> 0 THEN 'aedtotal-incl-vat' ELSE NULL END AS InvoiceDocTypeCode,
+            CASE WHEN I.ForeignCurrencyID <> 0 THEN CONCAT('AED', I.InvTotIncl) ELSE NULL END AS InvocieDocDescription,
+            CASE WHEN I.ForeignCurrencyID <> 0 THEN CUR.VALUE ELSE NULL END AS SourceCurrencyCode,
+            CASE WHEN I.ForeignCurrencyID <> 0 THEN 'AED' ELSE NULL END AS TargetCurrencyCode,
+            CASE WHEN I.ForeignCurrencyID <> 0 THEN I.fExchangeRate ELSE NULL END AS CalculationRate,
+            CASE WHEN I.DocType = 1 THEN '00000000' ELSE ITT.Value END AS TransactionCode,
+            TDD.Value AS TddScope,
+            CASE WHEN I.DocType = 1 THEN NULLIF(CRR.Value, '') ELSE NULL END AS CreditNoteReasonCode,
+            COALESCE(
+                NULLIF(LTRIM(RTRIM(AllocatedPostAR.Reference)), ''),
+                NULLIF(LTRIM(RTRIM(LinkedInv.InvNumber)), ''),
+                NULLIF(LTRIM(RTRIM(OrigInv.InvNumber)), '')
+            ) AS PrecedingInvoiceRef,
+            COALESCE(AllocatedInv.InvDate, LinkedInv.InvDate, OrigInv.InvDate) AS PrecedingInvoiceDate,
 
-            CU1.VALUE AS BuyerElectronicAddress,
-            CU2.VALUE AS BuyerElectronicSchemeId,
-            CU3.VALUE AS BuyerId,
-            CU2.VALUE AS BuyerSchemeId,
-            CU.NAMECUST AS BuyerTradeName,
-            CU.TEXTSTRE1 AS BuyerAddressline1,
-            CU.TEXTSTRE2 AS BuyerAddressline2,
-            CU.TEXTSTRE3 AS BuyerAddressline3,
-            CU.NAMECITY AS BuyerCity,
-            CU.CODEPSTL AS BuyerPostCode,
-            CU4.VALUE AS BuyerCountrySubdivision,
-            CU5.VALUE AS BuyerCountry,
-            CU6.VALUE AS BuyerVatId,
+            CASE WHEN I.ForeignCurrencyID <> 0 THEN I.fInvTotExclForeign ELSE I.InvTotExcl END AS InvTotExcl,
+            CASE WHEN I.ForeignCurrencyID <> 0 THEN I.fInvTotExclDExForeign ELSE I.InvTotExclDEx END AS InvTotExclDEx,
+
+            CASE WHEN I.ForeignCurrencyID <> 0 THEN I.fInvTotTaxForeign ELSE I.InvTotTax END AS InvTotTax,
+            CASE WHEN I.ForeignCurrencyID <> 0 THEN I.fInvTotInclForeign ELSE I.InvTotIncl END AS InvTotIncl,
+            I.InvTotTax AS InvTotTaxCurrency,
+            I.InvDisc AS DocAllowPercent,
+            CASE WHEN I.ForeignCurrencyID <> 0 THEN I.fInvDiscAmntExForeign ELSE I.InvDiscAmntEx END AS DocAllowAmount,
+            CASE WHEN I.ForeignCurrencyID <> 0 THEN I.fInvDiscAmntExForeign ELSE I.InvDiscAmntEx END AS TotalDocAllowances,
+            CASE WHEN I.ForeignCurrencyID <> 0 THEN I.fInvTotExclDExForeign ELSE I.InvTotExclDEx END AS DocAllowBaseAmount,
+            CASE WHEN I.DocType = 1 THEN I.ucIDCrnDiscountReason ELSE I.ucIDSOrdDiscountReason END AS DocAllowReason,
+            CASE WHEN I.DocType = 1 THEN I.ulIDCrnDiscountVat ELSE I.ulIDSOrdDiscountVat END AS DocAllowVatRate,
+            VER.Value AS DocAllowVatExemptCode,
+            CASE WHEN I.DocType = 1 THEN I.[ucIDCrnZerorateReason] ELSE I.[ucIDSOrdZerorateReason] END AS DocAllowVatExemptText,
+
+            C.[ucARElectronicAddress] AS BuyerElectronicAddress,
+            EEA.Value AS BuyerElectronicSchemeId,
+            C.[ucARBuyerIdentifier] AS BuyerId,
+            EEA.Value AS BuyerSchemeId,
+            C.Name AS BuyerTradeName,
+            C.Physical1 AS BuyerAddressline1,
+            C.Physical2 AS BuyerAddressline2,
+            C.Physical3 AS BuyerAddressline3,
+            C.Physical4 AS BuyerCity,
+            C.PhysicalPC AS BuyerPostCode,
+            ST.Value AS BuyerCountrySubdivision,
+            CC.Value AS BuyerCountry,
+            C.[ucARVATIdentifier] AS BuyerVatId,
             'VAT' AS BuyerTaxSchemeCode,
-            CU.NAMECUST AS BuyerName,
-            CU9.VALUE AS BuyerLegalRegistrationId,
-            CU2.VALUE AS BuyerLegalSchemeId,
-            CU7.VALUE AS BuyerAuthorityName,
-            CU12.VALUE AS BuyerPassportCountryCode,
-            CU11.VALUE AS BuyerLegalRegistrationType,
-            CU.NAMECTAC AS BuyerContactPoint,
-            CU.CTACPHONE AS BuyerContactPhone,
-            CU.EMAIL1 AS BuyerContactEmail,
+            C.Name AS BuyerName,
+            C.ucARLegalRegistrationID AS BuyerLegalRegistrationId,
+            EEA.Value AS BuyerLegalSchemeId,
+            C.ucARAuthorityName AS BuyerAuthorityName,
+            C.[ulARPassportIssuingCountry] AS BuyerPassportCountryCode,
+            C.ucARLegalRegistrationType AS BuyerLegalRegistrationType,
+            C.Contact_Person AS BuyerContactPoint,
+            C.Telephone AS BuyerContactPhone,
+            C.EMail AS BuyerContactEmail,
 
-            OE5.VALUE AS PayeeId,
-            OE9.VALUE AS PayeeSchemeId,
-            OE6.VALUE AS PayeeName,
-            OE8.VALUE AS PayeeLegalRegId,
-            OE9.VALUE AS PayeeLegalSchemeId,
-            OE7.VALUE AS PrincipleId,
-            OE3.VALUE AS BeneficiaryId,
-            OE10.VALUE AS PaymentType,
-            CAST(NULL AS VARCHAR(50)) AS VatCategory
+            I.ucIDSOrdPayeeId AS PayeeId,
+            I.ucIDSOrdPayeeSchemeid AS PayeeSchemeId,
+            I.ucIDSOrdPayeename AS PayeeName,
+            I.ucIDSOrdPayeeReg AS PayeeLegalRegId,
+            I.ucIDSOrdPayeeSchemeid AS PayeeLegalSchemeId,
+            I.ucIDSOrdPrincipleId AS PrincipleId,
+            I.ucIDSOrdBeneficiaryId AS BeneficiaryId,
 
-        FROM [E_InvoiceQueue] EQ
-        LEFT JOIN OEINVH OE ON EQ.AutoIndex = OE.INVUNIQ
-        LEFT JOIN ARIBH AR ON AR.IDINVC = OE.INVNUMBER AND AR.IDCUST = OE.CUSTOMER
-        LEFT JOIN ARCUS CU ON CU.IDCUST = OE.CUSTOMER
-        LEFT JOIN OEINVHO OE1 ON EQ.AutoIndex = OE1.INVUNIQ AND OE1.OPTFIELD = 'INVOICETRANS'
-        LEFT JOIN OEINVHO OE2 ON EQ.AutoIndex = OE2.INVUNIQ AND OE2.OPTFIELD = 'INVOICETYP'
-        LEFT JOIN OEINVHO OE3 ON EQ.AutoIndex = OE3.INVUNIQ AND OE3.OPTFIELD = 'BENEFICIARYI'
-        LEFT JOIN OEINVHO OE5 ON EQ.AutoIndex = OE5.INVUNIQ AND OE5.OPTFIELD = 'PAYEEID'
-        LEFT JOIN OEINVHO OE6 ON EQ.AutoIndex = OE6.INVUNIQ AND OE6.OPTFIELD = 'PAYEENAME'
-        LEFT JOIN OEINVHO OE7 ON EQ.AutoIndex = OE7.INVUNIQ AND OE7.OPTFIELD = 'PAYEEPRINCIP'
-        LEFT JOIN OEINVHO OE8 ON EQ.AutoIndex = OE8.INVUNIQ AND OE8.OPTFIELD = 'PAYEEREG'
-        LEFT JOIN OEINVHO OE9 ON EQ.AutoIndex = OE9.INVUNIQ AND OE9.OPTFIELD = 'PAYEESCHEMEI'
-        LEFT JOIN OEINVHO OE10 ON EQ.AutoIndex = OE10.INVUNIQ AND OE10.OPTFIELD = 'PAYMENTMODE'
-        LEFT JOIN ARCUSO CU1 ON CU.IDCUST = CU1.IDCUST AND CU1.OPTFIELD = 'ELECTRONICAD'
-        LEFT JOIN ARCUSO CU2 ON CU.IDCUST = CU2.IDCUST AND CU2.OPTFIELD = 'SCHEMEIDENTI'
-        LEFT JOIN ARCUSO CU3 ON CU.IDCUST = CU3.IDCUST AND CU3.OPTFIELD = 'BUYERIDENTIF'
-        LEFT JOIN ARCUSO CU4 ON CU.IDCUST = CU4.IDCUST AND CU4.OPTFIELD = 'COUNTRYSUBDI'
-        LEFT JOIN ARCUSO CU5 ON CU.IDCUST = CU5.IDCUST AND CU5.OPTFIELD = 'COUNTRYCODE'
-        LEFT JOIN ARCUSO CU6 ON CU.IDCUST = CU6.IDCUST AND CU6.OPTFIELD = 'VATIDENTIFIE'
-        LEFT JOIN ARCUSO CU7 ON CU.IDCUST = CU7.IDCUST AND CU7.OPTFIELD = 'AUTHORITYNAM'
-        LEFT JOIN ARCUSO CU9 ON CU.IDCUST = CU9.IDCUST AND CU9.OPTFIELD = 'LEGALREGISID'
-        LEFT JOIN ARCUSO CU11 ON CU.IDCUST = CU11.IDCUST AND CU11.OPTFIELD = 'LEGALREGISTR'
-        LEFT JOIN ARCUSO CU12 ON CU.IDCUST = CU12.IDCUST AND CU12.OPTFIELD = 'PASSPORTISSU'
+            PT.Value AS PaymentType,
+            GST.Value AS GoodsServiceType,
+            VER.Value AS VatExemptReasonCode,
+            CASE WHEN I.DocType = 1 THEN I.[ucIDCrnZerorateReason] ELSE I.[ucIDSOrdZerorateReason] END AS VatExemptReasonText,
+            VC.Value AS VatCategory,
+            I.DocType AS DocType,
+            I.Description AS EInvoiceType
+
+        FROM [InvNum] I
+        LEFT JOIN (
+            SELECT Reference, MAX(Period) AS Period
+            FROM PostGL
+            WHERE Reference IN (${inClause})
+            GROUP BY Reference
+        ) PGL ON I.InvNumber = PGL.Reference
+        LEFT JOIN [_etblPeriod] P ON PGL.Period = P.idPeriod
+        LEFT JOIN EM_CurrencyCode_ISO4217 CUR ON CUR.MAPPED = I.ForeignCurrencyID
+        LEFT JOIN Client C ON C.DCLink = I.AccountID
+        LEFT JOIN EM_TddScope TDD ON C.ulARTDDScope = TDD.Mapped
+        LEFT JOIN EM_ElectronicAddressScheme_Ces EEA ON C.ulARSchemeIdentifier = EEA.Mapped
+        LEFT JOIN EM_State ST ON C.[ulARCountrySubdivision] = ST.Mapping
+        LEFT JOIN EM_CountryCode CC ON C.ulARCountryCode = CC.Mapped
+        LEFT JOIN EM_PaymentTypeCode PT ON I.ulIDSOrdPaymentmode = PT.Mapped
+        LEFT JOIN [EM_GoodsServiceType] GST ON GST.Mapped = CASE WHEN I.DocType = 1 THEN I.[ulIDCrnRcmType] ELSE I.[ulIDSOrdRcmType] END
+        LEFT JOIN [EM_VATExemptionReason] VER ON VER.Mapped = CASE WHEN I.DocType = 1 THEN I.[ulIDCrnExemptReason] ELSE I.[ulIDSOrdExemptReason] END
+        LEFT JOIN EM_VATCategoryCode VC ON I.bTaxPerLine = VC.Mapped
+        LEFT JOIN EM_InvoiceTransactionType ITT ON I.ulIDSOrdInvoiceTransactionType = ITT.Mapped
+        LEFT JOIN EM_CreditNoteReason CRR ON I.ulIDCrnCreditNoteReason = CRR.Mapped
+        LEFT JOIN [EM_CountryCode] DCO ON I.ulIDSOrdDeliveryCountry = DCO.Mapped
+        LEFT JOIN [EM_ElectronicAddressScheme_Ces] DEA ON I.ulIDSOrdLocationSchemeID = DEA.Mapped
+        OUTER APPLY (
+            SELECT TOP (1) CONVERT(varchar(max), PA.cAllocs) AS cAllocs
+            FROM PostAR PA
+            WHERE PA.Reference = I.InvNumber
+              AND I.DocType = 1
+              AND PA.cAllocs IS NOT NULL
+              AND CHARINDEX('I=', CONVERT(varchar(max), PA.cAllocs)) > 0
+            ORDER BY PA.AutoIdx DESC
+        ) CreditPostAR
+        OUTER APPLY (
+            SELECT TRY_CONVERT(
+                int,
+                SUBSTRING(
+                    CreditPostAR.cAllocs,
+                    CHARINDEX('I=', CreditPostAR.cAllocs) + 2,
+                    CHARINDEX(';', CreditPostAR.cAllocs + ';', CHARINDEX('I=', CreditPostAR.cAllocs))
+                        - CHARINDEX('I=', CreditPostAR.cAllocs) - 2
+                )
+            ) AS AllocatedPostARAutoIdx
+        ) CreditAllocation
+        LEFT JOIN PostAR AllocatedPostAR ON AllocatedPostAR.AutoIdx = CreditAllocation.AllocatedPostARAutoIdx
+        LEFT JOIN InvNum AllocatedInv ON AllocatedInv.InvNumber = AllocatedPostAR.Reference
+        LEFT JOIN InvNum LinkedInv ON LinkedInv.AutoIndex = I.iLinkedDocID
+        LEFT JOIN InvNum OrigInv ON OrigInv.AutoIndex = I.OrigDocID
+
         WHERE (${docFilter})
-          AND OE.INVUNIQ IS NOT NULL
-          AND EQ.DocType = 4
+        AND I.DocState = 4
     `);
 
     const lineRows = await client.queryUnsafe(`
         SELECT
-            EQ.QueueID AS QueueID,
-            OE.INVNUMBER AS InvoiceNumber,
-            OE.INVUNIQ AS ReferenceNumber,
-            EQ.DocType AS DocType,
-            OD.LINENUM AS InvoiceLineIdentifier,
-            OD.QTYSHIPPED AS InvoicedQuantity,
-            OD.TBASE1 AS LineExtensionAmount,
-            OD.[DESC] AS ItemName,
-            OD.[DESC] AS ItemDescription,
-            OD.PRICELIST AS ItemVatCategory,
-            OD.PRICELIST AS ItemVatPrice,
-            UOM.Value AS UOMCode,
-            OD.QTYSHIPPED AS ItemPriceBaseQty,
-            OD.TBASE1 AS PriceExcl,
-            OD.TBASE1 AS LineNet,
-            OD.TAMOUNT1 AS LineTax,
-            OD.EXTINVMISC AS LineTotal
-        FROM [E_InvoiceQueue] EQ
-        INNER JOIN OEINVH OE ON EQ.AutoIndex = OE.INVUNIQ
-        INNER JOIN OEINVD OD ON OE.INVUNIQ = OD.INVUNIQ
-        LEFT JOIN EM_UnitOfMeasure_UNECE UOM ON OD.BASEUNIT = UOM.Mapped
+            I.InvNumber AS InvoiceNumber,
+            I.AutoIndex AS ReferenceNumber,
+            I.DocType AS DocType,
+            IL.idInvoiceLines AS InvoiceLineIdentifier,
+            IL.fQtyProcessed AS InvoicedQuantity,
+            CASE WHEN I.ForeignCurrencyID <> 0 THEN IL.fQtyProcessedLineTotExclForeign ELSE IL.fQtyProcessedLineTotExcl END AS LineExtensionAmount,
+            IL.cDescription AS ItemName,
+            IL.cDescription AS ItemDescription,
+            IL.cLineNotes AS InvoiceLineNote,
+            stk.ucIIStandardIdentifier AS ItemStandardId,
+            obj.Value AS ItemSchemeId,
+            VIC.Value AS ItemVatCategory,
+            VIC.Description AS ItemVatPrice,
+            UOF.Value AS UOMCode,
+            IL.fQtyProcessed AS ProcessedQuantity,
+            CASE WHEN I.ForeignCurrencyID <> 0 THEN IL.fUnitPriceExclForeign ELSE IL.fUnitPriceExcl END AS PriceExcl,
+            CASE WHEN I.ForeignCurrencyID <> 0 THEN IL.fQtyProcessedLineTotExclForeign ELSE IL.fQtyProcessedLineTotExcl END AS LineNet,
+            CASE WHEN I.ForeignCurrencyID <> 0 THEN IL.fQtyProcessedLineTaxAmountForeign ELSE IL.fQtyProcessedLineTaxAmount END AS LineTax,
+            CASE WHEN I.ForeignCurrencyID <> 0 THEN IL.fQtyProcessedLineTotInclForeign ELSE IL.fQtyProcessedLineTotIncl END AS LineTotal,
+            CASE WHEN I.DocType = 1 THEN I.ucIDCrnDiscountReason ELSE I.ucIDSOrdDiscountReason END AS LineAllowReason,
+            IL.fLineDiscount AS LineAllowPercent,
+            CASE WHEN I.ForeignCurrencyID <> 0 THEN IL.fQtyProcessedLineTotExclNoDiscForeign ELSE IL.fQtyProcessedLineTotExclNoDisc END AS LineAllowBaseAmount,
+            CASE WHEN I.ForeignCurrencyID <> 0 THEN (IL.fQtyProcessedLineTotExclNoDiscForeign - IL.fQtyProcessedLineTotExclForeign) ELSE (IL.fQtyProcessedLineTotExclNoDisc - IL.fQtyProcessedLineTotExcl) END AS LineAllowAmount
+        FROM [InvNum] I
+        INNER JOIN _btblInvoiceLines IL ON IL.iInvoiceID = I.AutoIndex
+        LEFT JOIN [StkItem] stk ON IL.iStockCodeID = stk.StockLink
+        LEFT JOIN [EM_ElectronicAddressScheme_Ces] obj ON stk.ulIIStandardScheme = obj.Mapped
+        LEFT JOIN EM_VATCategoryCode VIC ON IL.iTaxTypeID = VIC.Mapped
+        LEFT JOIN EM_UnitOfMeasure_UNECE UOF ON IL.iUnitsOfMeasureID = UOF.Mapped
         WHERE (${docFilter})
-          AND EQ.DocType = 4
+        AND I.DocState = 4
+        AND CASE WHEN I.DocType = 1 THEN IL.ubIDCrnTxCMCharges ELSE IL.ubIDSOrdTxCMCharges END = 0
     `);
 
-    // DocType 1 is a Sage credit note.  Its header and detail records live in
-    // OECRDH / OECRDD rather than the OEINVH / OEINVD sales-invoice tables.
-    const creditHeaderRows = await client.queryUnsafe(`
+    const chargeRows = await client.queryUnsafe(`
         SELECT
-            EQ.QueueID AS QueueID,
-            EQ.DocType AS DocType,
-            'Credit Note' AS EInvoiceType,
-            CR.CRDUNIQ AS ReferenceNumber,
-            CONVERT(VARCHAR(10), TRY_CONVERT(DATE, CONVERT(VARCHAR(8), CR.RETDATE), 112), 23) AS InvoiceIssueDate,
-            CONVERT(VARCHAR(8), EQ.CreatedAt, 108) AS InvoiceIssueTime,
-            CR.CRDNUMBER AS InvoiceNumber,
-            CAST(NULL AS VARCHAR(10)) AS InvoicePeriodStart,
-            CAST(NULL AS VARCHAR(10)) AS InvoicePeriodEnd,
-            CONVERT(VARCHAR(10), TRY_CONVERT(DATE, CONVERT(VARCHAR(8), CR.INVDATE), 112), 23) AS ActualDeliveryDate,
-            CONVERT(VARCHAR(10), TRY_CONVERT(DATE, CONVERT(VARCHAR(8), AR.DATEDUE), 112), 23) AS InvoicePaymentDueDate,
-            CR.INSOURCURR AS InvoiceCurrencyCode,
-            CR.INHOMECURR AS TaxAccountCurrency,
-            CASE
-                WHEN UPPER(LTRIM(RTRIM(ISNULL(CR.INSOURCURR, '')))) <> 'AED'
-                    THEN CR.INSOURCURR
-                ELSE NULL
-            END AS SourceCurrencyCode,
-            CASE
-                WHEN UPPER(LTRIM(RTRIM(ISNULL(CR.INSOURCURR, '')))) <> 'AED'
-                    THEN CR.INHOMECURR
-                ELSE NULL
-            END AS TargetCurrencyCode,
-            CAST(NULL AS VARCHAR(50)) AS TransactionCode,
-            OE2.VALUE AS InvoiceTypeCode,
-            CR.REFERENCE AS InvoiceNote,
-            OE1.VALUE AS CreditNoteReasonCode,
-            CR.INVNUMBER AS PrecedingInvoiceRef,
-            CONVERT(VARCHAR(10), TRY_CONVERT(DATE, CONVERT(VARCHAR(8), CR.INVDATE), 112), 23) AS PrecedingInvoiceDate,
-            CR.CRDITAXTOT AS InvTotTax,
-            CR.CRDNET AS InvTotExcl,
-            CR.CRDNETWTX AS InvTotIncl,
-
-            CU1.VALUE AS BuyerElectronicAddress,
-            CU2.VALUE AS BuyerElectronicSchemeId,
-            CU3.VALUE AS BuyerId,
-            CU2.VALUE AS BuyerSchemeId,
-            CU.NAMECUST AS BuyerTradeName,
-            CU.TEXTSTRE1 AS BuyerAddressline1,
-            CU.TEXTSTRE2 AS BuyerAddressline2,
-            CU.TEXTSTRE3 AS BuyerAddressline3,
-            CU.NAMECITY AS BuyerCity,
-            CU.CODEPSTL AS BuyerPostCode,
-            CU4.VALUE AS BuyerCountrySubdivision,
-            CU5.VALUE AS BuyerCountry,
-            CU6.VALUE AS BuyerVatId,
-            'VAT' AS BuyerTaxSchemeCode,
-            CU.NAMECUST AS BuyerName,
-            CU9.VALUE AS BuyerLegalRegistrationId,
-            CU2.VALUE AS BuyerLegalSchemeId,
-            CU7.VALUE AS BuyerAuthorityName,
-            CU12.VALUE AS BuyerPassportCountryCode,
-            CU11.VALUE AS BuyerLegalRegistrationType,
-            CU.NAMECTAC AS BuyerContactPoint,
-            CU.CTACPHONE AS BuyerContactPhone,
-            CU.EMAIL1 AS BuyerContactEmail,
-
-            CAST(NULL AS VARCHAR(100)) AS PayeeId,
-            CAST(NULL AS VARCHAR(100)) AS PayeeSchemeId,
-            CAST(NULL AS VARCHAR(100)) AS PayeeName,
-            CAST(NULL AS VARCHAR(100)) AS PayeeLegalRegId,
-            CAST(NULL AS VARCHAR(100)) AS PayeeLegalSchemeId,
-            CAST(NULL AS VARCHAR(100)) AS PrincipleId,
-            CAST(NULL AS VARCHAR(100)) AS BeneficiaryId,
-            CAST(NULL AS VARCHAR(50)) AS PaymentType,
-            CAST(NULL AS VARCHAR(50)) AS VatCategory
-        FROM E_InvoiceQueue EQ
-        INNER JOIN OECRDH CR ON EQ.AutoIndex = CR.CRDUNIQ
-        LEFT JOIN ARIBH AR ON AR.IDINVC = CR.CRDNUMBER AND AR.IDCUST = CR.CUSTOMER
-        LEFT JOIN OECRDHO OE1 ON CR.CRDUNIQ = OE1.CRDUNIQ AND OE1.OPTFIELD = 'CRNREASON'
-        LEFT JOIN OECRDHO OE2 ON CR.CRDUNIQ = OE2.CRDUNIQ AND OE2.OPTFIELD = 'CNINVOICETYP'
-        LEFT JOIN ARCUS CU ON CR.CUSTOMER = CU.IDCUST
-        LEFT JOIN ARCUSO CU1 ON CU.IDCUST = CU1.IDCUST AND CU1.OPTFIELD = 'ELECTRONICAD'
-        LEFT JOIN ARCUSO CU2 ON CU.IDCUST = CU2.IDCUST AND CU2.OPTFIELD = 'SCHEMEIDENTI'
-        LEFT JOIN ARCUSO CU3 ON CU.IDCUST = CU3.IDCUST AND CU3.OPTFIELD = 'BUYERIDENTIF'
-        LEFT JOIN ARCUSO CU4 ON CU.IDCUST = CU4.IDCUST AND CU4.OPTFIELD = 'COUNTRYSUBDI'
-        LEFT JOIN ARCUSO CU5 ON CU.IDCUST = CU5.IDCUST AND CU5.OPTFIELD = 'COUNTRYCODE'
-        LEFT JOIN ARCUSO CU6 ON CU.IDCUST = CU6.IDCUST AND CU6.OPTFIELD = 'VATIDENTIFIE'
-        LEFT JOIN ARCUSO CU7 ON CU.IDCUST = CU7.IDCUST AND CU7.OPTFIELD = 'AUTHORITYNAM'
-        LEFT JOIN ARCUSO CU9 ON CU.IDCUST = CU9.IDCUST AND CU9.OPTFIELD = 'LEGALREGISID'
-        LEFT JOIN ARCUSO CU11 ON CU.IDCUST = CU11.IDCUST AND CU11.OPTFIELD = 'LEGALREGISTR'
-        LEFT JOIN ARCUSO CU12 ON CU.IDCUST = CU12.IDCUST AND CU12.OPTFIELD = 'PASSPORTISSU'
-        WHERE (${docFilter}) AND EQ.DocType = 1
-    `);
-
-    const creditLineRows = await client.queryUnsafe(`
-        SELECT
-            EQ.QueueID AS QueueID,
-            CR.CRDNUMBER AS InvoiceNumber,
-            CR.CRDUNIQ AS ReferenceNumber,
-            EQ.DocType AS DocType,
-            OD.LINENUM AS InvoiceLineIdentifier,
-            OD.QTYSHIPPED AS InvoicedQuantity,
-            OD.TBASE1 AS LineExtensionAmount,
-            OD.[DESC] AS ItemName,
-            OD.[DESC] AS ItemDescription,
-            OD.PRICELIST AS ItemVatCategory,
-            OD.PRICELIST AS ItemVatPrice,
-            UOM.Value AS UOMCode,
-            OD.QTYSHIPPED AS ItemPriceBaseQty,
-            OD.TBASE1 AS PriceExcl,
-            OD.TBASE1 AS LineNet,
-            OD.TAMOUNT1 AS LineTax,
-            OD.EXTCRDMISC AS LineTotal
-        FROM E_InvoiceQueue EQ
-        INNER JOIN OECRDH CR ON EQ.AutoIndex = CR.CRDUNIQ
-        INNER JOIN OECRDD OD ON CR.CRDUNIQ = OD.CRDUNIQ
-        LEFT JOIN EM_UnitOfMeasure_UNECE UOM ON OD.BASEUNIT = UOM.Mapped
-        WHERE (${docFilter}) AND EQ.DocType = 1
+            I.AutoIndex AS ReferenceNumber,
+            1 AS HasDocumentCharges,
+            MAX(ch.Value) AS DocChargeReasonCode,
+            MAX(ch.DisplayName) AS DocChargeReason,
+            SUM(CASE WHEN I.ForeignCurrencyID <> 0 THEN IL.fQtyProcessedLineTotExclForeign ELSE IL.fQtyProcessedLineTotExcl END) AS DocChargeAmount,
+            SUM(CASE WHEN I.ForeignCurrencyID <> 0 THEN IL.fQtyProcessedLineTaxAmountForeign ELSE IL.fQtyProcessedLineTaxAmount END) AS DocChargeTaxAmount,
+            SUM(CASE WHEN I.ForeignCurrencyID <> 0 THEN IL.fQtyProcessedLineTotInclForeign ELSE IL.fQtyProcessedLineTotIncl END) AS DocChargeTotalAmount,
+            SUM(IL.fQtyProcessedLineTaxAmount) AS DocChargeTaxAmountCurrency,
+            MAX(VIC.Value) AS DocChargeVatCategory,
+            MAX(VIC.Description) AS DocChargeVatRate
+        FROM [InvNum] I
+        INNER JOIN _btblInvoiceLines IL ON IL.iInvoiceID = I.AutoIndex
+        LEFT JOIN EM_ChargeCode ch ON CASE WHEN I.DocType = 1 THEN I.ulIDCrnChargesReason ELSE I.ulIDSOrdChargesReason END = ch.Mapped
+        LEFT JOIN EM_VATCategoryCode VIC ON IL.iTaxTypeID = VIC.Mapped
+        WHERE (${docFilter})
+        AND I.DocState = 4
+        AND CASE WHEN I.DocType = 1 THEN IL.ubIDCrnTxCMCharges ELSE IL.ubIDSOrdTxCMCharges END = 1
+        GROUP BY I.AutoIndex
     `);
 
     const seller = sellerRows[0] || {};
-    const allHeaderRows = [...headerRows, ...creditHeaderRows];
-    const allLineRows = [...lineRows, ...creditLineRows];
     const headerMap = new Map(
-        allHeaderRows.map((row) => [getSourceRowKey(row), row])
+        headerRows.map((row) => [row.ReferenceNumber, row])
     );
-    const totalsByInvoice = new Map();
+    const chargeMap = new Map(
+        chargeRows.map((row) => [row.ReferenceNumber, row])
+    );
+    const chargeVatLineMap = new Map();
+    lineRows.forEach((line) => {
+        const charge = chargeMap.get(line.ReferenceNumber);
+        if (!charge || chargeVatLineMap.has(line.ReferenceNumber)) return;
 
-    for (const line of allLineRows) {
-        const rowKey = getSourceRowKey(line);
-        const currentTotal = totalsByInvoice.get(rowKey) || 0;
-        totalsByInvoice.set(
-            rowKey,
-            currentTotal + Number(line.LineExtensionAmount || 0)
-        );
-    }
+        const chargeCategory = toDbString(charge.DocChargeVatCategory);
+        const lineCategory = toDbString(line.ItemVatCategory);
+        const chargeRate = toDecimal(charge.DocChargeVatRate, null);
+        const lineRate = toDecimal(line.ItemVatPrice, null);
+        const categoryMatches = !chargeCategory || !lineCategory || chargeCategory === lineCategory;
+        const rateMatches = chargeRate === null || lineRate === null || chargeRate === lineRate;
 
-    return allLineRows
+        if (categoryMatches && rateMatches) {
+            chargeVatLineMap.set(line.ReferenceNumber, line.InvoiceLineIdentifier);
+        }
+    });
+    lineRows.forEach((line) => {
+        if (!chargeMap.has(line.ReferenceNumber) || chargeVatLineMap.has(line.ReferenceNumber)) return;
+        chargeVatLineMap.set(line.ReferenceNumber, line.InvoiceLineIdentifier);
+    });
+
+    return lineRows
         .map((line) => {
-            const rowKey = getSourceRowKey(line);
-            const header = headerMap.get(rowKey);
+            const header = headerMap.get(line.ReferenceNumber);
             if (!header) return null;
+
+            const charge = chargeMap.get(line.ReferenceNumber);
+            const hasDocumentCharges = Boolean(charge);
+            const applyDocumentChargeToVatBreakdown = hasDocumentCharges
+                && chargeVatLineMap.get(line.ReferenceNumber) === line.InvoiceLineIdentifier;
+            const vatCatTaxableAmtTotal = hasDocumentCharges
+                ? toDecimal(header.InvTotExclDEx) - toDecimal(charge.DocChargeAmount)
+                : toDecimal(header.InvTotExclDEx);
+            const docChargeBaseAmount = hasDocumentCharges
+                ? toDecimal(header.InvTotExcl) - toDecimal(charge.DocChargeAmount)
+                : null;
+            const docChargePercent = hasDocumentCharges
+                ? calculatePercent(charge.DocChargeAmount, docChargeBaseAmount)
+                : null;
 
             return {
                 ...header,
                 ...line,
                 ...seller,
-                TotalInvoiceAmt: totalsByInvoice.get(rowKey) || 0
+                ...(hasDocumentCharges ? {
+                    HasDocumentCharges: charge.HasDocumentCharges,
+                    DocChargeReasonCode: charge.DocChargeReasonCode,
+                    DocChargeReason: charge.DocChargeReason,
+                    DocChargePercent: docChargePercent,
+                    DocChargeAmount: charge.DocChargeAmount,
+                    DocChargeTaxAmount: charge.DocChargeTaxAmount,
+                    DocChargeBaseAmount: docChargeBaseAmount,
+                    DocChargeVatCategory: charge.DocChargeVatCategory || line.ItemVatCategory,
+                    DocChargeVatRate: charge.DocChargeVatRate || line.ItemVatPrice,
+                    TotalDocCharges: charge.DocChargeAmount
+                } : {}),
+                ApplyDocumentChargeToVatBreakdown: applyDocumentChargeToVatBreakdown ? 1 : 0,
+                VatCatTaxableAmtTotal: vatCatTaxableAmtTotal
             };
         })
         .filter(Boolean);
@@ -480,32 +465,69 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
 
 const upsertInvoiceRow = async (client = db, row) => {
     const decimals = buildDecimalValues(row);
-    const invoicePeriod = getInvoicePeriod(row.InvoiceIssueDate);
+    const beneficiaryId = toDbString(row.BeneficiaryId);
+    const hasDocumentAllowance = decimals.doc_allow_percent > 0;
+    const docAllowPercent = hasDocumentAllowance ? decimals.doc_allow_percent : null;
+    const docAllowAmount = hasDocumentAllowance ? decimals.doc_allow_amount : null;
+    const docAllowBaseAmount = hasDocumentAllowance ? decimals.doc_allow_base_amount : null;
+    const docAllowVatRate = hasDocumentAllowance ? decimals.doc_allow_vat_rate : null;
+    const docAllowReason = hasDocumentAllowance ? row.DocAllowReason : null;
+    const docAllowVatCatCode = hasDocumentAllowance
+        ? decimals.doc_allow_vat_rate === 5 ? "S" : "Z"
+        : null;
+    const docAllowVatExemptCode = hasDocumentAllowance ? row.DocAllowVatExemptCode : null;
+    const docAllowVatExemptText = hasDocumentAllowance ? row.DocAllowVatExemptText : null;
+    const docAllowTaxSchemeCode = hasDocumentAllowance ? VAT_TAX_SCHEME_CODE : null;
+    const hasDocumentCharges = Number(row.HasDocumentCharges) === 1
+        || decimals.doc_charge_amount > 0
+        || decimals.total_doc_charges > 0;
+    const docChargeVatCatCode = row.DocChargeVatCategory || row.ItemVatCategory;
+    const syntaxBindingQualifier = decimals.doc_allow_percent > 0 ? "false" : null;
+    const docChargeIndicator = decimals.doc_charge_percent > 0 ? "true" : null;
+    const hasLineAllowance = decimals.line_allow_percent > 0;
+    const lineChargeIndicator = hasLineAllowance ? false : null;
+    const lineAllowReason = hasLineAllowance ? row.LineAllowReason : null;
 
     await client.execute`
         IF EXISTS (
-            SELECT 1 FROM E_Invoicing
-            WHERE unique_identifier_no = ${row.ReferenceNumber}
-            AND invoice_line_id = ${row.InvoiceLineIdentifier}
-            AND DocType = ${row.DocType}
+            SELECT 1 FROM E_Invoicing WITH (UPDLOCK, HOLDLOCK)
+            WHERE InvoiceLineid = ${row.InvoiceLineIdentifier}
+               OR invoice_line_id = ${row.InvoiceLineIdentifier}
         )
         BEGIN
             UPDATE E_Invoicing
             SET invoice_issue_date = ${row.InvoiceIssueDate},
                 vat_tax_point_date = ${row.InvoiceIssueDate},
                 actual_delivery_date = ${row.ActualDeliveryDate},
+                deliver_to_addr_line1 = ${row.DeliverToAddrLine1},
+                deliver_to_addr_line2 = ${row.DeliverToAddrLine2},
+                deliver_to_addr_line3 = ${row.DeliverToAddrLine3},
+                deliver_to_city = ${row.DeliverToCity},
+                deliver_to_post_code = ${row.DeliverToPostCode},
+                deliver_to_scheme_id = ${row.DeliverToSchemeId},
+                deliver_to_location_id = ${row.DeliverToLocationId},
+                deliver_to_country_code = ${row.DeliverToCountryCode},
+                deliver_to_country_subdivision = ${row.DeliverToCountrySubdivision},
+                deliver_to_party_name = ${row.DeliverToPartyName},
+                deliver_to_party_id = ${row.DeliverToPartyId},
                 invoice_issue_time = ${row.InvoiceIssueTime},
-                invoice_period_start = ${invoicePeriod.start},
-                invoice_period_end = ${invoicePeriod.end},
+                invoice_period_start = ${row.InvoicePeriodStart},
+                invoice_period_end = ${row.InvoicePeriodEnd},
                 invoice_no = ${row.InvoiceNumber},
                 payment_due_date = ${row.InvoicePaymentDueDate},
+                spec_identifier = ${SPEC_IDENTIFIER},
+                business_process_type = ${BUSINESS_PROCESS_TYPE},
+                invoice_type_code = ${getInvoiceTypeCode(row.DocType)},
                 invoice_currency_code = ${row.InvoiceCurrencyCode},
                 tax_account_currency = ${row.TaxAccountCurrency},
+                invoice_obj_identifier = ${row.InvoiceObjIdentifier},
+                invoice_doc_type_code = ${row.InvoiceDocTypeCode},
+                invocie_doc_description = ${row.InvocieDocDescription},
                 source_currency_code = ${row.SourceCurrencyCode},
                 target_currency_code = ${row.TargetCurrencyCode},
+                syntax_binding_qualifier = ${syntaxBindingQualifier},
                 invoice_txn_type_code = ${row.TransactionCode},
-                invoice_type_code = ${row.InvoiceTypeCode},
-                invoice_note = ${row.InvoiceNote},
+                TddScope = ${row.TddScope},
                 credit_note_reason_code = ${row.CreditNoteReasonCode},
                 preceding_invoice_ref = ${row.PrecedingInvoiceRef},
                 preceding_invoice_date = ${row.PrecedingInvoiceDate},
@@ -522,13 +544,6 @@ const upsertInvoiceRow = async (client = db, row) => {
                 buyer_post_code = ${row.BuyerPostCode},
                 buyer_country_subdivision = ${row.BuyerCountrySubdivision},
                 buyer_country_code = ${row.BuyerCountry},
-                deliver_to_addr_line1 = ${row.BuyerAddressline1},
-                deliver_to_addr_line2 = ${row.BuyerAddressline2},
-                deliver_to_addr_line3 = ${row.BuyerAddressline3},
-                deliver_to_city = ${row.BuyerCity},
-                deliver_to_post_code = ${row.BuyerPostCode},
-                deliver_to_country_subdivision = ${row.BuyerCountrySubdivision},
-                deliver_to_country_code = ${row.BuyerCountry},
                 buyer_vat_id = ${row.BuyerVatId},
                 buyer_tax_scheme_code = ${row.BuyerTaxSchemeCode},
                 buyer_legal_reg_id = ${row.BuyerLegalRegistrationId},
@@ -545,35 +560,56 @@ const upsertInvoiceRow = async (client = db, row) => {
                 payee_legal_reg_id = ${row.PayeeLegalRegId},
                 payee_legal_scheme_id = ${row.PayeeLegalSchemeId},
                 principle_id = ${row.PrincipleId},
-                beneficiary_id = ${row.BeneficiaryId},
+                beneficiary_id = ${beneficiaryId},
                 payment_means_type_code = ${row.PaymentType},
-                vat_cat_code = ${row.VatCategory},
+                goods_service_type = ${row.GoodsServiceType},
+                vat_exempt_reason_code = ${row.VatExemptReasonCode},
+                vat_exempt_reason_text = ${row.VatExemptReasonText},
+                vat_cat_code = ${row.ItemVatCategory},
+                vat_cat_tax_scheme_code = ${VAT_TAX_SCHEME_CODE},
                 contract_value = ${decimals.contract_value},
-                doc_allow_percent = ${decimals.doc_allow_percent},
-                doc_allow_amount = ${decimals.doc_allow_amount},
-                doc_allow_base_amount = ${decimals.doc_allow_base_amount},
-                doc_allow_vat_rate = ${decimals.doc_allow_vat_rate},
+                doc_allow_reason = ${docAllowReason},
+                doc_allow_percent = ${docAllowPercent},
+                doc_allow_amount = ${docAllowAmount},
+                doc_allow_base_amount = ${docAllowBaseAmount},
+                doc_allow_vat_cat_code = ${docAllowVatCatCode},
+                doc_allow_vat_rate = ${docAllowVatRate},
+                doc_allow_vat_exempt_code = ${docAllowVatExemptCode},
+                doc_allow_vat_exempt_text = ${docAllowVatExemptText},
+                doc_allow_tax_scheme_code = ${docAllowTaxSchemeCode},
+                doc_charge_indicator = ${docChargeIndicator},
                 doc_charge_percent = ${decimals.doc_charge_percent},
                 doc_charge_amount = ${decimals.doc_charge_amount},
                 doc_charge_base_amount = ${decimals.doc_charge_base_amount},
                 doc_charge_vat_rate = ${decimals.doc_charge_vat_rate},
+                doc_charge_reason_code = ${row.DocChargeReasonCode},
+                doc_charge_reason = ${row.DocChargeReason},
+                doc_charge_vat_cat_code = ${docChargeVatCatCode},
                 calculation_rate = ${decimals.calculation_rate},
                 total_doc_allowances = ${decimals.total_doc_allowances},
                 total_doc_charges = ${decimals.total_doc_charges},
                 paid_amount = ${decimals.paid_amount},
                 rounding_amount = ${decimals.rounding_amount},
+                InvoiceLineid = ${row.InvoiceLineIdentifier},
+                invoice_line_id = ${row.InvoiceLineIdentifier},
+                invoice_line_note = ${row.InvoiceLineNote},
                 invoiced_qty = ${decimals.invoiced_qty},
                 invoice_line_net_amt = ${decimals.invoice_line_net_amt},
+                charge_indicator = ${lineChargeIndicator},
                 line_allow_percent = ${decimals.line_allow_percent},
                 line_allow_amount = ${decimals.line_allow_amount},
                 line_allow_base_amount = ${decimals.line_allow_base_amount},
+                line_allow_reason = ${lineAllowReason},
                 line_charge_percent = ${decimals.line_charge_percent},
                 line_charge_amount = ${decimals.line_charge_amount},
                 line_charge_base_amount = ${decimals.line_charge_base_amount},
                 item_name = ${row.ItemName},
                 item_description = ${row.ItemDescription},
+                item_standard_id = ${row.ItemStandardId},
+                item_scheme_id = ${row.ItemSchemeId},
                 item_vat_cat_code = ${row.ItemVatCategory},
                 item_vat_rate = ${decimals.item_vat_rate},
+                item_tax_scheme = ${VAT_TAX_SCHEME_CODE},
                 invoiced_qty_uom_code = ${row.UOMCode},
                 item_net_price = ${toDecimal(row.PriceExcl)},
                 item_price_base_qty = ${decimals.item_price_base_qty},
@@ -616,9 +652,8 @@ const upsertInvoiceRow = async (client = db, row) => {
                 DocType = ${row.DocType},
                 EInvoiceType = ${row.EInvoiceType},
                 updated_at = GETDATE()
-            WHERE unique_identifier_no = ${row.ReferenceNumber}
-              AND invoice_line_id = ${row.InvoiceLineIdentifier}
-              AND DocType = ${row.DocType}
+            WHERE InvoiceLineid = ${row.InvoiceLineIdentifier}
+               OR invoice_line_id = ${row.InvoiceLineIdentifier}
         END
         ELSE
         BEGIN
@@ -632,13 +667,30 @@ const upsertInvoiceRow = async (client = db, row) => {
                 invoice_period_end,
                 invoice_no,
                 payment_due_date,
+                spec_identifier,
+                business_process_type,
+                invoice_type_code,
+                deliver_to_addr_line1,
+                deliver_to_addr_line2,
+                deliver_to_addr_line3,
+                deliver_to_city,
+                deliver_to_post_code,
+                deliver_to_scheme_id,
+                deliver_to_location_id,
+                deliver_to_country_code,
+                deliver_to_country_subdivision,
+                deliver_to_party_name,
+                deliver_to_party_id,
                 invoice_currency_code,
                 tax_account_currency,
+                invoice_obj_identifier,
+                invoice_doc_type_code,
+                invocie_doc_description,
                 source_currency_code,
                 target_currency_code,
+                syntax_binding_qualifier,
                 invoice_txn_type_code,
-                invoice_type_code,
-                invoice_note,
+                TddScope,
                 credit_note_reason_code,
                 preceding_invoice_ref,
                 preceding_invoice_date,
@@ -655,13 +707,6 @@ const upsertInvoiceRow = async (client = db, row) => {
                 buyer_post_code,
                 buyer_country_subdivision,
                 buyer_country_code,
-                deliver_to_addr_line1,
-                deliver_to_addr_line2,
-                deliver_to_addr_line3,
-                deliver_to_city,
-                deliver_to_post_code,
-                deliver_to_country_subdivision,
-                deliver_to_country_code,
                 buyer_vat_id,
                 buyer_tax_scheme_code,
                 buyer_legal_reg_id,
@@ -680,34 +725,54 @@ const upsertInvoiceRow = async (client = db, row) => {
                 principle_id,
                 beneficiary_id,
                 payment_means_type_code,
+                goods_service_type,
+                vat_exempt_reason_code,
+                vat_exempt_reason_text,
                 vat_cat_code,
+                vat_cat_tax_scheme_code,
                 contract_value,
+                doc_allow_reason,
                 doc_allow_percent,
                 doc_allow_amount,
                 doc_allow_base_amount,
+                doc_allow_vat_cat_code,
                 doc_allow_vat_rate,
+                doc_allow_vat_exempt_code,
+                doc_allow_vat_exempt_text,
+                doc_allow_tax_scheme_code,
+                doc_charge_indicator,
                 doc_charge_percent,
                 doc_charge_amount,
                 doc_charge_base_amount,
                 doc_charge_vat_rate,
+                doc_charge_reason_code,
+                doc_charge_reason,
+                doc_charge_vat_cat_code,
                 calculation_rate,
                 total_doc_allowances,
                 total_doc_charges,
                 paid_amount,
                 rounding_amount,
+                InvoiceLineid,
                 invoice_line_id,
+                invoice_line_note,
                 invoiced_qty,
                 invoice_line_net_amt,
+                charge_indicator,
                 line_allow_percent,
                 line_allow_amount,
                 line_allow_base_amount,
+                line_allow_reason,
                 line_charge_percent,
                 line_charge_amount,
                 line_charge_base_amount,
                 item_name,
                 item_description,
+                item_standard_id,
+                item_scheme_id,
                 item_vat_cat_code,
                 item_vat_rate,
+                item_tax_scheme,
                 invoiced_qty_uom_code,
                 item_net_price,
                 item_price_base_qty,
@@ -758,17 +823,34 @@ const upsertInvoiceRow = async (client = db, row) => {
                 ${row.InvoiceIssueDate},
                 ${row.ActualDeliveryDate},
                 ${row.InvoiceIssueTime},
-                ${invoicePeriod.start},
-                ${invoicePeriod.end},
+                ${row.InvoicePeriodStart},
+                ${row.InvoicePeriodEnd},
                 ${row.InvoiceNumber},
                 ${row.InvoicePaymentDueDate},
+                ${SPEC_IDENTIFIER},
+                ${BUSINESS_PROCESS_TYPE},
+                ${getInvoiceTypeCode(row.DocType)},
+                ${row.DeliverToAddrLine1},
+                ${row.DeliverToAddrLine2},
+                ${row.DeliverToAddrLine3},
+                ${row.DeliverToCity},
+                ${row.DeliverToPostCode},
+                ${row.DeliverToSchemeId},
+                ${row.DeliverToLocationId},
+                ${row.DeliverToCountryCode},
+                ${row.DeliverToCountrySubdivision},
+                ${row.DeliverToPartyName},
+                ${row.DeliverToPartyId},
                 ${row.InvoiceCurrencyCode},
                 ${row.TaxAccountCurrency},
+                ${row.InvoiceObjIdentifier},
+                ${row.InvoiceDocTypeCode},
+                ${row.InvocieDocDescription},
                 ${row.SourceCurrencyCode},
                 ${row.TargetCurrencyCode},
+                ${syntaxBindingQualifier},
                 ${row.TransactionCode},
-                ${row.InvoiceTypeCode},
-                ${row.InvoiceNote},
+                ${row.TddScope},
                 ${row.CreditNoteReasonCode},
                 ${row.PrecedingInvoiceRef},
                 ${row.PrecedingInvoiceDate},
@@ -778,13 +860,6 @@ const upsertInvoiceRow = async (client = db, row) => {
                 ${row.BuyerSchemeId},
                 ${row.BuyerTradeName},
                 ${row.BuyerName},
-                ${row.BuyerAddressline1},
-                ${row.BuyerAddressline2},
-                ${row.BuyerAddressline3},
-                ${row.BuyerCity},
-                ${row.BuyerPostCode},
-                ${row.BuyerCountrySubdivision},
-                ${row.BuyerCountry},
                 ${row.BuyerAddressline1},
                 ${row.BuyerAddressline2},
                 ${row.BuyerAddressline3},
@@ -808,36 +883,56 @@ const upsertInvoiceRow = async (client = db, row) => {
                 ${row.PayeeLegalRegId},
                 ${row.PayeeLegalSchemeId},
                 ${row.PrincipleId},
-                ${row.BeneficiaryId},
+                ${beneficiaryId},
                 ${row.PaymentType},
-                ${row.VatCategory},
+                ${row.GoodsServiceType},
+                ${row.VatExemptReasonCode},
+                ${row.VatExemptReasonText},
+                ${row.ItemVatCategory},
+                ${VAT_TAX_SCHEME_CODE},
                 ${decimals.contract_value},
-                ${decimals.doc_allow_percent},
-                ${decimals.doc_allow_amount},
-                ${decimals.doc_allow_base_amount},
-                ${decimals.doc_allow_vat_rate},
+                ${docAllowReason},
+                ${docAllowPercent},
+                ${docAllowAmount},
+                ${docAllowBaseAmount},
+                ${docAllowVatCatCode},
+                ${docAllowVatRate},
+                ${docAllowVatExemptCode},
+                ${docAllowVatExemptText},
+                ${docAllowTaxSchemeCode},
+                ${docChargeIndicator},
                 ${decimals.doc_charge_percent},
                 ${decimals.doc_charge_amount},
                 ${decimals.doc_charge_base_amount},
                 ${decimals.doc_charge_vat_rate},
+                ${row.DocChargeReasonCode},
+                ${row.DocChargeReason},
+                ${docChargeVatCatCode},
                 ${decimals.calculation_rate},
                 ${decimals.total_doc_allowances},
                 ${decimals.total_doc_charges},
                 ${decimals.paid_amount},
                 ${decimals.rounding_amount},
                 ${row.InvoiceLineIdentifier},
+                ${row.InvoiceLineIdentifier},
+                ${row.InvoiceLineNote},
                 ${decimals.invoiced_qty},
                 ${decimals.invoice_line_net_amt},
+                ${lineChargeIndicator},
                 ${decimals.line_allow_percent},
                 ${decimals.line_allow_amount},
                 ${decimals.line_allow_base_amount},
+                ${lineAllowReason},
                 ${decimals.line_charge_percent},
                 ${decimals.line_charge_amount},
                 ${decimals.line_charge_base_amount},
                 ${row.ItemName},
                 ${row.ItemDescription},
+                ${row.ItemStandardId},
+                ${row.ItemSchemeId},
                 ${row.ItemVatCategory},
                 ${decimals.item_vat_rate},
+                ${VAT_TAX_SCHEME_CODE},
                 ${row.UOMCode},
                 ${toDecimal(row.PriceExcl)},
                 ${decimals.item_price_base_qty},

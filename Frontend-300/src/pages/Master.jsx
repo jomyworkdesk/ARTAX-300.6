@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import Select from 'react-select';
-import { apiUrl } from '../config/api';
+import { API_BASE_URL, apiFetch } from '../services/apiService';
 import './Master.css';
 
-const Master = () => {
-  const [masters, setMasters] = useState({ stateMaster: false, countryMaster: false, paymentMaster: false, generalLedgerMaster: false, accountReceivableMaster: false, accountPayableMaster: false, otherInvoiceTypeMaster: false, invoiceTransactionMaster: false, currencyMaster: false, unitMaster: false, vatMaster: false });
+const CONFIGURE_API_URL = `${API_BASE_URL}/configure`;
+
+const Configure = () => {
+  const [masters, setMasters] = useState({ stateMaster: false, countryMaster: false, paymentMaster: false, generalLedgerMaster: false, accountReceivableMaster: false, accountPayableMaster: false, otherInvoiceTypeMaster: false, electronicAddressSchemeMaster: false, objectIdentifierMaster: false, invoiceTransactionMaster: false, creditNoteReasonMaster: false, chargesMaster: false, tddScopeMaster: false, rcmTypeMaster: false, currencyMaster: false, unitMaster: false, vatMaster: false, exemptReasonMaster: false });
 
   // State Master
   const [stateTableData, setStateTableData] = useState([]);
@@ -34,12 +36,19 @@ const Master = () => {
   const [invoiceTypeGroupEditing, setInvoiceTypeGroupEditing] = useState({ 4: false, 5: false, 6: false, other: false });
   const [invoiceTypeSelections, setInvoiceTypeSelections] = useState({});
 
-  // Account Receivable Type Master
-  const [accountReceivableTableData, setAccountReceivableTableData] = useState([]);
-  const [accountReceivableDropdownOptions, setAccountReceivableDropdownOptions] = useState([]);
-  const [allAccountReceivableOptions, setAllAccountReceivableOptions] = useState([]);
-  const [isAccountReceivableEditing, setIsAccountReceivableEditing] = useState(false);
-  const [accountReceivableSelections, setAccountReceivableSelections] = useState({});
+  // Electronic Address Scheme Master
+  const [electronicAddressSchemeTableData, setElectronicAddressSchemeTableData] = useState([]);
+  const [electronicAddressSchemeDropdownOptions, setElectronicAddressSchemeDropdownOptions] = useState([]);
+  const [allElectronicAddressSchemeOptions, setAllElectronicAddressSchemeOptions] = useState([]);
+  const [isElectronicAddressSchemeEditing, setIsElectronicAddressSchemeEditing] = useState(false);
+  const [electronicAddressSchemeSelections, setElectronicAddressSchemeSelections] = useState({});
+
+  // Object Identifier Master
+  const [objectIdentifierTableData, setObjectIdentifierTableData] = useState([]);
+  const [objectIdentifierDropdownOptions, setObjectIdentifierDropdownOptions] = useState([]);
+  const [allObjectIdentifierOptions, setAllObjectIdentifierOptions] = useState([]);
+  const [isObjectIdentifierEditing, setIsObjectIdentifierEditing] = useState(false);
+  const [objectIdentifierSelections, setObjectIdentifierSelections] = useState({});
 
   // Invoice Transaction Master
   const [invoiceTransactionTableData, setInvoiceTransactionTableData] = useState([]);
@@ -48,7 +57,43 @@ const Master = () => {
   const [isInvoiceTransactionEditing, setIsInvoiceTransactionEditing] = useState(false);
   const [invoiceTransactionSelections, setInvoiceTransactionSelections] = useState({});
 
+  // Credit Note Reason Master
+  const [creditNoteReasonTableData, setCreditNoteReasonTableData] = useState([]);
+  const [creditNoteReasonDropdownOptions, setCreditNoteReasonDropdownOptions] = useState([]);
+  const [allCreditNoteReasonOptions, setAllCreditNoteReasonOptions] = useState([]);
+  const [isCreditNoteReasonEditing, setIsCreditNoteReasonEditing] = useState(false);
+  const [creditNoteReasonSelections, setCreditNoteReasonSelections] = useState({});
+
+  // Charges Master
+  const [chargesTableData, setChargesTableData] = useState([]);
+  const [chargesDropdownOptions, setChargesDropdownOptions] = useState([]);
+  const [allChargesOptions, setAllChargesOptions] = useState([]);
+  const [isChargesEditing, setIsChargesEditing] = useState(false);
+  const [chargesSelections, setChargesSelections] = useState({});
+
+  // TDD Scope Master
+  const [tddScopeTableData, setTddScopeTableData] = useState([]);
+  const [tddScopeDropdownOptions, setTddScopeDropdownOptions] = useState([]);
+  const [allTddScopeOptions, setAllTddScopeOptions] = useState([]);
+  const [isTddScopeEditing, setIsTddScopeEditing] = useState(false);
+  const [tddScopeSelections, setTddScopeSelections] = useState({});
+
+  // Rcm Type Master
+  const [rcmTypeTableData, setRcmTypeTableData] = useState([]);
+  const [rcmTypeDropdownOptions, setRcmTypeDropdownOptions] = useState([]);
+  const [allRcmTypeOptions, setAllRcmTypeOptions] = useState([]);
+  const [isRcmTypeEditing, setIsRcmTypeEditing] = useState(false);
+  const [rcmTypeSelections, setRcmTypeSelections] = useState({});
+
+    // Exempt Reason Master
+  const [exemptReasonTableData, setExemptReasonTableData] = useState([]);
+  const [exemptReasonDropdownOptions, setExemptReasonDropdownOptions] = useState([]);
+  const [allExemptReasonOptions, setAllExemptReasonOptions] = useState([]);
+  const [isExemptReasonEditing, setIsExemptReasonEditing] = useState(false);
+  const [exemptReasonSelections, setExemptReasonSelections] = useState({});
+
   // Currency Master
+
   const [currencyTableData, setCurrencyTableData] = useState([]);
   const [currencyDropdownOptions, setCurrencyDropdownOptions] = useState([]);
   const [allCurrencyOptions, setAllCurrencyOptions] = useState([]);
@@ -71,7 +116,7 @@ const Master = () => {
 
   const fetchMasters = async () => {
     try {
-      const response = await fetch(apiUrl('/api/configure/masters'));
+      const response = await apiFetch(`${CONFIGURE_API_URL}/masters`);
       const result = await response.json();
       if (result.success) {
         setMasters(result.data);
@@ -83,7 +128,7 @@ const Master = () => {
 
   const fetchStateMapping = async () => {
     try {
-      const response = await fetch(apiUrl('/api/configure/state-mapping'));
+      const response = await apiFetch(`${CONFIGURE_API_URL}/state-mapping`);
       const result = await response.json();
       if (result.success) {
         setStateTableData(result.data.tableData);
@@ -104,7 +149,7 @@ const Master = () => {
 
   const fetchCountryMapping = async () => {
     try {
-      const response = await fetch(apiUrl('/api/configure/country-mapping'));
+      const response = await apiFetch(`${CONFIGURE_API_URL}/country-mapping`);
       const result = await response.json();
       if (result.success) {
         setCountryTableData(result.data.tableData);
@@ -125,7 +170,7 @@ const Master = () => {
 
   const fetchPaymentMapping = async () => {
     try {
-      const response = await fetch(apiUrl('/api/configure/payment-mapping'));
+      const response = await apiFetch(`${CONFIGURE_API_URL}/payment-mapping`);
       const result = await response.json();
       if (result.success) {
         setPaymentTableData(result.data.tableData);
@@ -146,7 +191,7 @@ const Master = () => {
 
   const fetchInvoiceTypeMapping = async () => {
     try {
-      const response = await fetch(apiUrl('/api/configure/invoice-type-mapping'));
+      const response = await apiFetch(`${CONFIGURE_API_URL}/invoice-type-mapping`);
       const result = await response.json();
       if (result.success) {
         setInvoiceTypeTableData(result.data.tableData);
@@ -165,30 +210,51 @@ const Master = () => {
     }
   };
 
-  const fetchAccountReceivableMapping = async () => {
+  const fetchElectronicAddressSchemeMapping = async () => {
     try {
-      const response = await fetch(apiUrl('/api/configure/account-receivable-mapping'));
+      const response = await apiFetch(`${CONFIGURE_API_URL}/electronic-address-scheme-mapping`);
       const result = await response.json();
       if (result.success) {
-        setAccountReceivableTableData(result.data.tableData);
-        setAccountReceivableDropdownOptions(result.data.dropdownOptions);
-        setAllAccountReceivableOptions(result.data.allEMAccountReceivableTypes || []);
+        setElectronicAddressSchemeTableData(result.data.tableData);
+        setElectronicAddressSchemeDropdownOptions(result.data.dropdownOptions);
+        setAllElectronicAddressSchemeOptions(result.data.allEMElectronicAddressSchemes || []);
         const initialSelections = {};
         result.data.tableData.forEach(item => {
           if (item.mappedTo) {
             initialSelections[item.id] = item.mappedTo;
           }
         });
-        setAccountReceivableSelections(initialSelections);
+        setElectronicAddressSchemeSelections(initialSelections);
       }
     } catch (error) {
-      console.error('Error fetching account receivable mapping:', error);
+      console.error('Error fetching electronic address scheme mapping:', error);
+    }
+  };
+
+  const fetchObjectIdentifierMapping = async () => {
+    try {
+      const response = await apiFetch(`${CONFIGURE_API_URL}/object-identifier-mapping`);
+      const result = await response.json();
+      if (result.success) {
+        setObjectIdentifierTableData(result.data.tableData);
+        setObjectIdentifierDropdownOptions(result.data.dropdownOptions);
+        setAllObjectIdentifierOptions(result.data.allEMObjectIdentifiers || []);
+        const initialSelections = {};
+        result.data.tableData.forEach(item => {
+          if (item.mappedTo) {
+            initialSelections[item.id] = item.mappedTo;
+          }
+        });
+        setObjectIdentifierSelections(initialSelections);
+      }
+    } catch (error) {
+      console.error('Error fetching object identifier mapping:', error);
     }
   };
 
   const fetchInvoiceTransactionMapping = async () => {
     try {
-      const response = await fetch(apiUrl('/api/configure/invoice-transaction-mapping'));
+      const response = await apiFetch(`${CONFIGURE_API_URL}/invoice-transaction-mapping`);
       const result = await response.json();
       if (result.success) {
         setInvoiceTransactionTableData(result.data.tableData);
@@ -207,9 +273,114 @@ const Master = () => {
     }
   };
 
+  const fetchCreditNoteReasonMapping = async () => {
+    try {
+      const response = await apiFetch(`${CONFIGURE_API_URL}/credit-note-reason-mapping`);
+      const result = await response.json();
+      if (result.success) {
+        setCreditNoteReasonTableData(result.data.tableData);
+        setCreditNoteReasonDropdownOptions(result.data.dropdownOptions);
+        setAllCreditNoteReasonOptions(result.data.allEMCreditNoteReasons || []);
+        const initialSelections = {};
+        result.data.tableData.forEach(item => {
+          if (item.mappedTo) {
+            initialSelections[item.id] = item.mappedTo;
+          }
+        });
+        setCreditNoteReasonSelections(initialSelections);
+      }
+    } catch (error) {
+      console.error('Error fetching credit note reason mapping:', error);
+    }
+  };
+
+  const fetchChargesMapping = async () => {
+    try {
+      const response = await apiFetch(`${CONFIGURE_API_URL}/charges-mapping`);
+      const result = await response.json();
+      if (result.success) {
+        setChargesTableData(result.data.tableData);
+        setChargesDropdownOptions(result.data.dropdownOptions);
+        setAllChargesOptions(result.data.allEMChargeCodes || []);
+        const initialSelections = {};
+        result.data.tableData.forEach(item => {
+          if (item.mappedTo) {
+            initialSelections[item.id] = item.mappedTo;
+          }
+        });
+        setChargesSelections(initialSelections);
+      }
+    } catch (error) {
+      console.error('Error fetching charges mapping:', error);
+    }
+  };
+
+  const fetchTddScopeMapping = async () => {
+    try {
+      const response = await apiFetch(`${CONFIGURE_API_URL}/tdd-scope-mapping`);
+      const result = await response.json();
+      if (result.success) {
+        setTddScopeTableData(result.data.tableData);
+        setTddScopeDropdownOptions(result.data.dropdownOptions);
+        setAllTddScopeOptions(result.data.allEMTddScopes || []);
+        const initialSelections = {};
+        result.data.tableData.forEach(item => {
+          if (item.mappedTo) {
+            initialSelections[item.id] = item.mappedTo;
+          }
+        });
+        setTddScopeSelections(initialSelections);
+      }
+    } catch (error) {
+      console.error('Error fetching TDD scope mapping:', error);
+    }
+  };
+
+  const fetchRcmTypeMapping = async () => {
+    try {
+      const response = await apiFetch(`${CONFIGURE_API_URL}/rcm-type-mapping`);
+      const result = await response.json();
+      if (result.success) {
+        setRcmTypeTableData(result.data.tableData);
+        setRcmTypeDropdownOptions(result.data.dropdownOptions);
+        setAllRcmTypeOptions(result.data.allEMGoodsServiceTypes || []);
+        const initialSelections = {};
+        result.data.tableData.forEach(item => {
+          if (item.mappedTo) {
+            initialSelections[item.id] = item.mappedTo;
+          }
+        });
+        setRcmTypeSelections(initialSelections);
+      }
+    } catch (error) {
+      console.error('Error fetching Rcm type mapping:', error);
+    }
+  };
+
+    const fetchExemptReasonMapping = async () => {
+    try {
+      const response = await apiFetch(`${CONFIGURE_API_URL}/exempt-reason-mapping`);
+      const result = await response.json();
+      if (result.success) {
+        setExemptReasonTableData(result.data.tableData);
+        setExemptReasonDropdownOptions(result.data.dropdownOptions);
+        setAllExemptReasonOptions(result.data.allEMVATExemptionReasons || []);
+        const initialSelections = {};
+        result.data.tableData.forEach(item => {
+          if (item.mappedTo) {
+            initialSelections[item.id] = item.mappedTo;
+          }
+        });
+        setExemptReasonSelections(initialSelections);
+      }
+    } catch (error) {
+      console.error('Error fetching exempt reason mapping:', error);
+    }
+  };
+
   const fetchCurrencyMapping = async () => {
     try {
-      const response = await fetch(apiUrl('/api/configure/currency-mapping'));
+      const response = await apiFetch(`${CONFIGURE_API_URL}/currency-mapping`);
       const result = await response.json();
       if (result.success) {
         setCurrencyTableData(result.data.tableData);
@@ -230,7 +401,7 @@ const Master = () => {
 
   const fetchUnitMapping = async () => {
     try {
-      const response = await fetch(apiUrl('/api/configure/unit-mapping'));
+      const response = await apiFetch(`${CONFIGURE_API_URL}/unit-mapping`);
       const result = await response.json();
       if (result.success) {
         setUnitTableData(result.data.tableData);
@@ -252,7 +423,7 @@ const Master = () => {
 
   const fetchVatMapping = async () => {
     try {
-      const response = await fetch(apiUrl('/api/configure/vat-mapping'));
+      const response = await apiFetch(`${CONFIGURE_API_URL}/vat-mapping`);
       const result = await response.json();
       if (result.success) {
         setVatTableData(result.data.tableData);
@@ -277,8 +448,14 @@ const Master = () => {
     fetchCountryMapping();
     fetchPaymentMapping();
     fetchInvoiceTypeMapping();
-    fetchAccountReceivableMapping();
+    fetchElectronicAddressSchemeMapping();
+    fetchObjectIdentifierMapping();
     fetchInvoiceTransactionMapping();
+    fetchCreditNoteReasonMapping();
+    fetchChargesMapping();
+    fetchTddScopeMapping();
+    fetchRcmTypeMapping();
+    fetchExemptReasonMapping();
     fetchCurrencyMapping();
     fetchUnitMapping();
     fetchVatMapping();
@@ -293,26 +470,40 @@ const Master = () => {
       setMasters(prev => ({ ...prev, countryMaster: newValue }));
     } else if (type === 'Payment Master') {
       setMasters(prev => ({ ...prev, paymentMaster: newValue }));
-    } else if (type === 'General Ledger Type Master') {
-      setMasters(prev => ({ ...prev, generalLedgerMaster: newValue }));
-    } else if (type === 'Account Receivable Type Master') {
-      setMasters(prev => ({ ...prev, accountReceivableMaster: newValue }));
-    } else if (type === 'Account Payable Type Master') {
-      setMasters(prev => ({ ...prev, accountPayableMaster: newValue }));
-    } else if (type === 'Other Invoice Type Master') {
+    // } else if (type === 'General Ledger Type Master') {
+    //   setMasters(prev => ({ ...prev, generalLedgerMaster: newValue }));
+    // } else if (type === 'Account Receivable Type Master') {
+    //   setMasters(prev => ({ ...prev, accountReceivableMaster: newValue }));
+    // } else if (type === 'Account Payable Type Master') {
+    //   setMasters(prev => ({ ...prev, accountPayableMaster: newValue }));
+    } else if (type === 'Invoice Type Master') {
       setMasters(prev => ({ ...prev, otherInvoiceTypeMaster: newValue }));
+    } else if (type === 'Electronic Address Scheme Master') {
+      setMasters(prev => ({ ...prev, electronicAddressSchemeMaster: newValue }));
+    } else if (type === 'Object Identifier Master') {
+      setMasters(prev => ({ ...prev, objectIdentifierMaster: newValue }));
     } else if (type === 'Invoice Transaction Master') {
       setMasters(prev => ({ ...prev, invoiceTransactionMaster: newValue }));
+    } else if (type === 'Credit Note Reason Master') {
+      setMasters(prev => ({ ...prev, creditNoteReasonMaster: newValue }));
+    } else if (type === 'Charges Master') {
+      setMasters(prev => ({ ...prev, chargesMaster: newValue }));
+    } else if (type === 'TDD Scope Master') {
+      setMasters(prev => ({ ...prev, tddScopeMaster: newValue }));
+    } else if (type === 'Rcm Type Master') {
+      setMasters(prev => ({ ...prev, rcmTypeMaster: newValue }));
+      } else if (type === 'Exempt Reason Master') {
+      setMasters(prev => ({ ...prev, exemptReasonMaster: newValue }));
     } else if (type === 'Unit Master') {
       setMasters(prev => ({ ...prev, unitMaster: newValue }));
     } else if (type === 'Vat Master') {
       setMasters(prev => ({ ...prev, vatMaster: newValue }));
-    } else {
+    } else if (type === 'Currency Master') {
       setMasters(prev => ({ ...prev, currencyMaster: newValue }));
     }
 
     try {
-      await fetch(apiUrl('/api/configure/masters'), {
+      await apiFetch(`${CONFIGURE_API_URL}/masters`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ type, isActive: newValue })
@@ -326,19 +517,35 @@ const Master = () => {
         setMasters(prev => ({ ...prev, countryMaster: currentValue }));
       } else if (type === 'Payment Master') {
         setMasters(prev => ({ ...prev, paymentMaster: currentValue }));
-      } else if (type === 'General Ledger Type Master') {
-        setMasters(prev => ({ ...prev, generalLedgerMaster: currentValue }));
-      } else if (type === 'Account Receivable Type Master') {
-        setMasters(prev => ({ ...prev, accountReceivableMaster: currentValue }));
-      } else if (type === 'Account Payable Type Master') {
-        setMasters(prev => ({ ...prev, accountPayableMaster: currentValue }));
-      } else if (type === 'Other Invoice Type Master') {
+      // } else if (type === 'General Ledger Type Master') {
+      //   setMasters(prev => ({ ...prev, generalLedgerMaster: currentValue }));
+      // } else if (type === 'Account Receivable Type Master') {
+      //   setMasters(prev => ({ ...prev, accountReceivableMaster: currentValue }));
+      // } else if (type === 'Account Payable Type Master') {
+      //   setMasters(prev => ({ ...prev, accountPayableMaster: currentValue }));
+      } else if (type === 'Invoice Type Master') {
         setMasters(prev => ({ ...prev, otherInvoiceTypeMaster: currentValue }));
+      } else if (type === 'Electronic Address Scheme Master') {
+        setMasters(prev => ({ ...prev, electronicAddressSchemeMaster: currentValue }));
+      } else if (type === 'Object Identifier Master') {
+        setMasters(prev => ({ ...prev, objectIdentifierMaster: currentValue }));
+      } else if (type === 'Invoice Transaction Master') {
+        setMasters(prev => ({ ...prev, invoiceTransactionMaster: currentValue }));
+      } else if (type === 'Credit Note Reason Master') {
+        setMasters(prev => ({ ...prev, creditNoteReasonMaster: currentValue }));
+      } else if (type === 'Charges Master') {
+        setMasters(prev => ({ ...prev, chargesMaster: currentValue }));
+      } else if (type === 'TDD Scope Master') {
+        setMasters(prev => ({ ...prev, tddScopeMaster: currentValue }));
+      } else if (type === 'Rcm Type Master') {
+        setMasters(prev => ({ ...prev, rcmTypeMaster: currentValue }));
+        } else if (type === 'Exempt Reason Master') {
+        setMasters(prev => ({ ...prev, exemptReasonMaster: currentValue }));
       } else if (type === 'Unit Master') {
         setMasters(prev => ({ ...prev, unitMaster: currentValue }));
       } else if (type === 'Vat Master') {
         setMasters(prev => ({ ...prev, vatMaster: currentValue }));
-      } else {
+      } else if (type === 'Currency Master') {
         setMasters(prev => ({ ...prev, currencyMaster: currentValue }));
       }
     }
@@ -350,7 +557,7 @@ const Master = () => {
       if (!selectedOption || !selectedOption.value || selectedOption.value === 'none') {
         newSelections[id] = null;
       } else {
-        newSelections[id] = parseInt(selectedOption.value, 10);
+        newSelections[id] = selectedOption.value;
       }
       return newSelections;
     });
@@ -362,7 +569,7 @@ const Master = () => {
       if (!selectedOption || !selectedOption.value || selectedOption.value === 'none') {
         newSelections[id] = null;
       } else {
-        newSelections[id] = parseInt(selectedOption.value, 10);
+        newSelections[id] = selectedOption.value;
       }
       return newSelections;
     });
@@ -392,6 +599,30 @@ const Master = () => {
     });
   };
 
+  const handleElectronicAddressSchemeSelectionChange = (id, selectedOption) => {
+    setElectronicAddressSchemeSelections(prev => {
+      const newSelections = { ...prev };
+      if (!selectedOption || !selectedOption.value || selectedOption.value === 'none') {
+        newSelections[id] = null;
+      } else {
+        newSelections[id] = parseInt(selectedOption.value, 10);
+      }
+      return newSelections;
+    });
+  };
+
+  const handleObjectIdentifierSelectionChange = (id, selectedOption) => {
+    setObjectIdentifierSelections(prev => {
+      const newSelections = { ...prev };
+      if (!selectedOption || !selectedOption.value || selectedOption.value === 'none') {
+        newSelections[id] = null;
+      } else {
+        newSelections[id] = parseInt(selectedOption.value, 10);
+      }
+      return newSelections;
+    });
+  };
+
   const getInvoiceTypeGroupRows = (moduleId) => {
     if (moduleId === 'other') {
       return invoiceTypeTableData.filter(row => ![4, 5, 6].includes(row.iModule));
@@ -407,7 +638,7 @@ const Master = () => {
         Mapping: String(row.id)
       }));
 
-      const response = await fetch(apiUrl('/api/configure/invoice-type-mapping'), {
+      const response = await apiFetch(`${CONFIGURE_API_URL}/invoice-type-mapping`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mappings })
@@ -442,8 +673,56 @@ const Master = () => {
     });
   };
 
-  const handleAccountReceivableSelectionChange = (id, selectedOption) => {
-    setAccountReceivableSelections(prev => {
+  const handleCreditNoteReasonSelectionChange = (id, selectedOption) => {
+    setCreditNoteReasonSelections(prev => {
+      const newSelections = { ...prev };
+      if (!selectedOption || !selectedOption.value || selectedOption.value === 'none') {
+        newSelections[id] = null;
+      } else {
+        newSelections[id] = parseInt(selectedOption.value, 10);
+      }
+      return newSelections;
+    });
+  };
+
+  const handleChargesSelectionChange = (id, selectedOption) => {
+    setChargesSelections(prev => {
+      const newSelections = { ...prev };
+      if (!selectedOption || !selectedOption.value || selectedOption.value === 'none') {
+        newSelections[id] = null;
+      } else {
+        newSelections[id] = parseInt(selectedOption.value, 10);
+      }
+      return newSelections;
+    });
+  };
+
+  const handleTddScopeSelectionChange = (id, selectedOption) => {
+    setTddScopeSelections(prev => {
+      const newSelections = { ...prev };
+      if (!selectedOption || !selectedOption.value || selectedOption.value === 'none') {
+        newSelections[id] = null;
+      } else {
+        newSelections[id] = parseInt(selectedOption.value, 10);
+      }
+      return newSelections;
+    });
+  };
+
+  const handleRcmTypeSelectionChange = (id, selectedOption) => {
+    setRcmTypeSelections(prev => {
+      const newSelections = { ...prev };
+      if (!selectedOption || !selectedOption.value || selectedOption.value === 'none') {
+        newSelections[id] = null;
+      } else {
+        newSelections[id] = parseInt(selectedOption.value, 10);
+      }
+      return newSelections;
+    });
+  };
+
+   const handleExemptReasonSelectionChange = (id, selectedOption) => {
+    setExemptReasonSelections(prev => {
       const newSelections = { ...prev };
       if (!selectedOption || !selectedOption.value || selectedOption.value === 'none') {
         newSelections[id] = null;
@@ -494,10 +773,10 @@ const Master = () => {
     try {
       const mappings = Object.keys(stateSelections).map(id => ({
         AutoIndex: stateSelections[id] || 0,
-        Mapping: parseInt(id, 10)
+        Mapping: id
       }));
 
-      const response = await fetch(apiUrl('/api/configure/state-mapping'), {
+      const response = await apiFetch(`${CONFIGURE_API_URL}/state-mapping`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mappings })
@@ -516,10 +795,10 @@ const Master = () => {
     try {
       const mappings = Object.keys(countrySelections).map(id => ({
         AutoIndex: countrySelections[id] || 0,
-        Mapping: parseInt(id, 10)
+        Mapping: id
       }));
 
-      const response = await fetch(apiUrl('/api/configure/country-mapping'), {
+      const response = await apiFetch(`${CONFIGURE_API_URL}/country-mapping`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mappings })
@@ -541,7 +820,7 @@ const Master = () => {
         Mapping: id // Keep as string since it's varchar
       }));
 
-      const response = await fetch(apiUrl('/api/configure/payment-mapping'), {
+      const response = await apiFetch(`${CONFIGURE_API_URL}/payment-mapping`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mappings })
@@ -563,7 +842,7 @@ const Master = () => {
         Mapping: id // Keep as string since it's varchar
       }));
 
-      const response = await fetch(apiUrl('/api/configure/invoice-transaction-mapping'), {
+      const response = await apiFetch(`${CONFIGURE_API_URL}/invoice-transaction-mapping`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mappings })
@@ -578,36 +857,169 @@ const Master = () => {
     }
   };
 
-  const saveAccountReceivableMapping = async () => {
+  const saveElectronicAddressSchemeMapping = async () => {
     try {
-      const mappings = Object.keys(accountReceivableSelections).map(id => ({
-        AutoIndex: accountReceivableSelections[id] || 0,
-        Mapping: String(id)
+      const mappings = Object.keys(electronicAddressSchemeSelections).map(id => ({
+        AutoIndex: electronicAddressSchemeSelections[id] || 0,
+        Mapping: id
       }));
 
-      const response = await fetch(apiUrl('/api/configure/account-receivable-mapping'), {
+      const response = await apiFetch(`${CONFIGURE_API_URL}/electronic-address-scheme-mapping`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mappings })
       });
       const result = await response.json();
       if (result.success) {
-        setIsAccountReceivableEditing(false);
-        fetchAccountReceivableMapping();
+        setIsElectronicAddressSchemeEditing(false);
+        fetchElectronicAddressSchemeMapping();
       }
     } catch (error) {
-      console.error('Error saving account receivable mapping:', error);
+      console.error('Error saving electronic address scheme mapping:', error);
     }
   };
+
+  const saveObjectIdentifierMapping = async () => {
+    try {
+      const mappings = Object.keys(objectIdentifierSelections).map(id => ({
+        AutoIndex: objectIdentifierSelections[id] || 0,
+        Mapping: id
+      }));
+
+      const response = await apiFetch(`${CONFIGURE_API_URL}/object-identifier-mapping`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mappings })
+      });
+      const result = await response.json();
+      if (result.success) {
+        setIsObjectIdentifierEditing(false);
+        fetchObjectIdentifierMapping();
+      }
+    } catch (error) {
+      console.error('Error saving object identifier mapping:', error);
+    }
+  };
+
+  const saveCreditNoteReasonMapping = async () => {
+    try {
+      const mappings = Object.keys(creditNoteReasonSelections).map(id => ({
+        AutoIndex: creditNoteReasonSelections[id] || 0,
+        Mapping: id
+      }));
+
+      const response = await apiFetch(`${CONFIGURE_API_URL}/credit-note-reason-mapping`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mappings })
+      });
+      const result = await response.json();
+      if (result.success) {
+        setIsCreditNoteReasonEditing(false);
+        fetchCreditNoteReasonMapping();
+      }
+    } catch (error) {
+      console.error('Error saving credit note reason mapping:', error);
+    }
+  };
+
+  const saveChargesMapping = async () => {
+    try {
+      const mappings = Object.keys(chargesSelections).map(id => ({
+        AutoIndex: chargesSelections[id] || 0,
+        Mapping: id
+      }));
+
+      const response = await apiFetch(`${CONFIGURE_API_URL}/charges-mapping`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mappings })
+      });
+      const result = await response.json();
+      if (result.success) {
+        setIsChargesEditing(false);
+        fetchChargesMapping();
+      }
+    } catch (error) {
+      console.error('Error saving charges mapping:', error);
+    }
+  };
+
+  const saveTddScopeMapping = async () => {
+    try {
+      const mappings = Object.keys(tddScopeSelections).map(id => ({
+        AutoIndex: tddScopeSelections[id] || 0,
+        Mapping: id
+      }));
+
+      const response = await apiFetch(`${CONFIGURE_API_URL}/tdd-scope-mapping`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mappings })
+      });
+      const result = await response.json();
+      if (result.success) {
+        setIsTddScopeEditing(false);
+        fetchTddScopeMapping();
+      }
+    } catch (error) {
+      console.error('Error saving TDD scope mapping:', error);
+    }
+  };
+
+  const saveRcmTypeMapping = async () => {
+    try {
+      const mappings = Object.keys(rcmTypeSelections).map(id => ({
+        AutoIndex: rcmTypeSelections[id] || 0,
+        Mapping: id
+      }));
+
+      const response = await apiFetch(`${CONFIGURE_API_URL}/rcm-type-mapping`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mappings })
+      });
+      const result = await response.json();
+      if (result.success) {
+        setIsRcmTypeEditing(false);
+        fetchRcmTypeMapping();
+      }
+    } catch (error) {
+      console.error('Error saving Rcm type mapping:', error);
+    }
+  };
+
+   const saveExemptReasonMapping = async () => {
+    try {
+      const mappings = Object.keys(exemptReasonSelections).map(id => ({
+        AutoIndex: exemptReasonSelections[id] || 0,
+        Mapping: id
+      }));
+
+      const response = await apiFetch(`${CONFIGURE_API_URL}/exempt-reason-mapping`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mappings })
+      });
+      const result = await response.json();
+      if (result.success) {
+        setIsExemptReasonEditing(false);
+        fetchExemptReasonMapping();
+      }
+    } catch (error) {
+      console.error('Error saving exempt reason mapping:', error);
+    }
+  };
+
 
   const saveUnitMapping = async () => {
     try {
       const mappings = Object.keys(unitSelections).map(id => ({
         AutoIndex: unitSelections[id] || 0,
-        Mapped: String(id)
+        Mapped: parseInt(id, 10)
       }));
 
-      const response = await fetch(apiUrl('/api/configure/unit-mapping'), {
+      const response = await apiFetch(`${CONFIGURE_API_URL}/unit-mapping`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mappings })
@@ -626,10 +1038,10 @@ const Master = () => {
     try {
       const mappings = Object.keys(currencySelections).map(id => ({
         AutoIndex: currencySelections[id] || 0,
-        Mapped: String(id)
+        Mapped: parseInt(id, 10)
       }));
 
-      const response = await fetch(apiUrl('/api/configure/currency-mapping'), {
+      const response = await apiFetch(`${CONFIGURE_API_URL}/currency-mapping`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mappings })
@@ -651,7 +1063,7 @@ const Master = () => {
         Mapped: parseInt(id, 10)
       }));
 
-      const response = await fetch(apiUrl('/api/configure/vat-mapping'), {
+      const response = await apiFetch(`${CONFIGURE_API_URL}/vat-mapping`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mappings })
@@ -770,18 +1182,14 @@ const Master = () => {
   };
 
   return (
-    <div className="master-page fade-in">
+    <div className="configure-page fade-in">
       <div className="configure-header">
         <h1>Master Configuration</h1>
-        <p className="seller-subtitle">View and update your Master details to map with existing master to new Mapped values</p>
-
       </div>
 
       <div className="configure-tables-container">
 
-        {/*}
         {/* STATE MASTER TABLE */}
-        {/*
         <div className="configure-card">
           <div className="card-header">
             <h2>State Master</h2>
@@ -853,10 +1261,10 @@ const Master = () => {
               </table>
             </div>
           )}
-        </div> */}
+        </div>
 
         {/* COUNTRY MASTER TABLE */}
-        {/*} <div className="configure-card">
+        <div className="configure-card">
           <div className="card-header">
             <h2>Country Master</h2>
             {masters.countryMaster && (
@@ -929,21 +1337,166 @@ const Master = () => {
           )}
         </div>
 
-        */}
+        {/* PAYMENT MASTER TABLE */}
+        <div className="configure-card">
+          <div className="card-header">
+            <h2>Payment Master</h2>
+            {masters.paymentMaster && (
+              <div className="card-actions">
+                {!isPaymentEditing ? (
+                  <button className="btn-edit" onClick={() => setIsPaymentEditing(true)}>Edit</button>
+                ) : (
+                  <>
+                    <button className="btn-cancel" onClick={() => { setIsPaymentEditing(false); fetchPaymentMapping(); }}>Cancel</button>
+                    <button className="btn-save" onClick={savePaymentMapping}>Save</button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="toggle-row">
+            <span>Do you have Payment Type?</span>
+            <button
+              className={`toggle-btn ${masters.paymentMaster ? 'active' : ''}`}
+              onClick={() => toggleMaster('Payment Master', masters.paymentMaster)}
+            >
+              <div className="toggle-slider"></div>
+            </button>
+            <span className="toggle-label">{masters.paymentMaster ? 'Yes' : 'No'}</span>
+          </div>
+
+          {masters.paymentMaster && (
+            <div className="table-wrapper">
+              <table className="mapping-table">
+                <thead>
+                  <tr>
+                    <th>SlNo</th>
+                    <th>Existing Master</th>
+                    <th>Status</th>
+                    <th>Mapped Master</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {paymentTableData.map((row, index) => (
+                    <tr key={row.id}>
+                      <td>{index + 1}</td>
+                      <td>{row.description}</td>
+                      <td>
+                        <span className={`status-badge ${row.status || paymentSelections[row.id] ? 'mapped' : 'not-mapped'}`}>
+                          {row.status || paymentSelections[row.id] ? 'Mapped' : 'Not Mapped'}
+                        </span>
+                      </td>
+                      <td>
+                        {isPaymentEditing ? (
+                          <Select
+                            options={getSelectOptions(paymentDropdownOptions, paymentSelections[row.id], paymentSelections, allPaymentOptions)}
+                            value={getSelectValue(paymentSelections[row.id], getSelectOptions(paymentDropdownOptions, paymentSelections[row.id], paymentSelections, allPaymentOptions))}
+                            onChange={(option) => handlePaymentSelectionChange(row.id, option)}
+                            isClearable={true}
+                            isSearchable={true}
+                            placeholder="Select mapping..."
+                            styles={selectStyles}
+                            menuPortalTarget={document.body}
+                          />
+                        ) : (
+                          <span>{row.mappedDisplayName || (paymentSelections[row.id] && allPaymentOptions.find(o => o.AutoIndex === paymentSelections[row.id])?.DisplayName) || '-'}</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {/* GENERAL LEDGER TYPE MASTER TABLE */}
+        {/* <div className="configure-card">
+          <div className="card-header">
+            <h2>General Ledger Type Master</h2>
+            {masters.generalLedgerMaster && (
+              <div className="card-actions">
+                {!invoiceTypeGroupEditing[4] ? (
+                  <button className="btn-edit" onClick={() => setInvoiceTypeGroupEditing(prev => ({ ...prev, 4: true }))}>Edit</button>
+                ) : (
+                  <>
+                    <button className="btn-cancel" onClick={() => cancelInvoiceTypeGroupEdit(4)}>Cancel</button>
+                    <button className="btn-save" onClick={() => saveInvoiceTypeMappingByGroup(4)}>Save</button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="toggle-row">
+            <span>Do you have General Ledger Type?</span>
+            <button
+              className={`toggle-btn ${masters.generalLedgerMaster ? 'active' : ''}`}
+              onClick={() => toggleMaster('General Ledger Type Master', masters.generalLedgerMaster)}
+            >
+              <div className="toggle-slider"></div>
+            </button>
+            <span className="toggle-label">{masters.generalLedgerMaster ? 'Yes' : 'No'}</span>
+          </div>
+
+          {masters.generalLedgerMaster && (
+            <div className="table-wrapper">
+              <table className="mapping-table">
+                <thead>
+                  <tr>
+                    <th>SlNo</th>
+                    <th>Existing Master</th>
+                    <th>Status</th>
+                    <th>Mapped Master</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {getInvoiceTypeGroupRows(4).map((row, index) => (
+                    <tr key={`4-${row.id}`}>
+                      <td>{index + 1}</td>
+                      <td>{row.description}</td>
+                      <td>
+                        <span className={`status-badge ${row.status || invoiceTypeSelections[row.id] ? 'mapped' : 'not-mapped'}`}>
+                          {row.status || invoiceTypeSelections[row.id] ? 'Mapped' : 'Not Mapped'}
+                        </span>
+                      </td>
+                      <td>
+                        {invoiceTypeGroupEditing[4] ? (
+                          <Select
+                            options={getSelectOptions(invoiceTypeDropdownOptions, invoiceTypeSelections[row.id], invoiceTypeSelections, allInvoiceTypeOptions)}
+                            value={getSelectValue(invoiceTypeSelections[row.id], getSelectOptions(invoiceTypeDropdownOptions, invoiceTypeSelections[row.id], invoiceTypeSelections, allInvoiceTypeOptions))}
+                            onChange={(option) => handleInvoiceTypeSelectionChange(row.id, option)}
+                            isClearable={true}
+                            isSearchable={true}
+                            placeholder="Select mapping..."
+                            styles={selectStyles}
+                            menuPortalTarget={document.body}
+                          />
+                        ) : (
+                          <span>{row.mappedDisplayName || (invoiceTypeSelections[row.id] && allInvoiceTypeOptions.find(o => o.AutoIndex === invoiceTypeSelections[row.id])?.DisplayName) || '-'}</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div> */}
 
         {/* ACCOUNT RECEIVABLE TYPE MASTER TABLE */}
-        {/*
-        <div className="configure-card">
+        {/* <div className="configure-card">
           <div className="card-header">
             <h2>Account Receivable Type Master</h2>
             {masters.accountReceivableMaster && (
               <div className="card-actions">
-                {!isAccountReceivableEditing ? (
-                  <button className="btn-edit" onClick={() => setIsAccountReceivableEditing(true)}>Edit</button>
+                {!invoiceTypeGroupEditing[5] ? (
+                  <button className="btn-edit" onClick={() => setInvoiceTypeGroupEditing(prev => ({ ...prev, 5: true }))}>Edit</button>
                 ) : (
                   <>
-                    <button className="btn-cancel" onClick={() => { setIsAccountReceivableEditing(false); fetchAccountReceivableMapping(); }}>Cancel</button>
-                    <button className="btn-save" onClick={saveAccountReceivableMapping}>Save</button>
+                    <button className="btn-cancel" onClick={() => cancelInvoiceTypeGroupEdit(5)}>Cancel</button>
+                    <button className="btn-save" onClick={() => saveInvoiceTypeMappingByGroup(5)}>Save</button>
                   </>
                 )}
               </div>
@@ -973,21 +1526,21 @@ const Master = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {accountReceivableTableData.map((row, index) => (
-                    <tr key={row.id}>
+                  {getInvoiceTypeGroupRows(5).map((row, index) => (
+                    <tr key={`5-${row.id}`}>
                       <td>{index + 1}</td>
                       <td>{row.description}</td>
                       <td>
-                        <span className={`status-badge ${row.status || accountReceivableSelections[row.id] ? 'mapped' : 'not-mapped'}`}>
-                          {row.status || accountReceivableSelections[row.id] ? 'Mapped' : 'Not Mapped'}
+                        <span className={`status-badge ${row.status || invoiceTypeSelections[row.id] ? 'mapped' : 'not-mapped'}`}>
+                          {row.status || invoiceTypeSelections[row.id] ? 'Mapped' : 'Not Mapped'}
                         </span>
                       </td>
                       <td>
-                        {isAccountReceivableEditing ? (
+                        {invoiceTypeGroupEditing[5] ? (
                           <Select
-                            options={getSelectOptions(accountReceivableDropdownOptions, accountReceivableSelections[row.id], accountReceivableSelections, allAccountReceivableOptions)}
-                            value={getSelectValue(accountReceivableSelections[row.id], getSelectOptions(accountReceivableDropdownOptions, accountReceivableSelections[row.id], accountReceivableSelections, allAccountReceivableOptions))}
-                            onChange={(option) => handleAccountReceivableSelectionChange(row.id, option)}
+                            options={getSelectOptions(invoiceTypeDropdownOptions, invoiceTypeSelections[row.id], invoiceTypeSelections, allInvoiceTypeOptions)}
+                            value={getSelectValue(invoiceTypeSelections[row.id], getSelectOptions(invoiceTypeDropdownOptions, invoiceTypeSelections[row.id], invoiceTypeSelections, allInvoiceTypeOptions))}
+                            onChange={(option) => handleInvoiceTypeSelectionChange(row.id, option)}
                             isClearable={true}
                             isSearchable={true}
                             placeholder="Select mapping..."
@@ -995,7 +1548,155 @@ const Master = () => {
                             menuPortalTarget={document.body}
                           />
                         ) : (
-                          <span>{row.mappedDisplayName || (accountReceivableSelections[row.id] && allAccountReceivableOptions.find(o => o.AutoIndex === accountReceivableSelections[row.id])?.DisplayName) || '-'}</span>
+                          <span>{row.mappedDisplayName || (invoiceTypeSelections[row.id] && allInvoiceTypeOptions.find(o => o.AutoIndex === invoiceTypeSelections[row.id])?.DisplayName) || '-'}</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div> */}
+
+        {/* ACCOUNT PAYABLE TYPE MASTER TABLE */}
+        {/* <div className="configure-card">
+          <div className="card-header">
+            <h2>Account Payable Type Master</h2>
+            {masters.accountPayableMaster && (
+              <div className="card-actions">
+                {!invoiceTypeGroupEditing[6] ? (
+                  <button className="btn-edit" onClick={() => setInvoiceTypeGroupEditing(prev => ({ ...prev, 6: true }))}>Edit</button>
+                ) : (
+                  <>
+                    <button className="btn-cancel" onClick={() => cancelInvoiceTypeGroupEdit(6)}>Cancel</button>
+                    <button className="btn-save" onClick={() => saveInvoiceTypeMappingByGroup(6)}>Save</button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="toggle-row">
+            <span>Do you have Account Payable Type?</span>
+            <button
+              className={`toggle-btn ${masters.accountPayableMaster ? 'active' : ''}`}
+              onClick={() => toggleMaster('Account Payable Type Master', masters.accountPayableMaster)}
+            >
+              <div className="toggle-slider"></div>
+            </button>
+            <span className="toggle-label">{masters.accountPayableMaster ? 'Yes' : 'No'}</span>
+          </div>
+
+          {masters.accountPayableMaster && (
+            <div className="table-wrapper">
+              <table className="mapping-table">
+                <thead>
+                  <tr>
+                    <th>SlNo</th>
+                    <th>Existing Master</th>
+                    <th>Status</th>
+                    <th>Mapped Master</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {getInvoiceTypeGroupRows(6).map((row, index) => (
+                    <tr key={`6-${row.id}`}>
+                      <td>{index + 1}</td>
+                      <td>{row.description}</td>
+                      <td>
+                        <span className={`status-badge ${row.status || invoiceTypeSelections[row.id] ? 'mapped' : 'not-mapped'}`}>
+                          {row.status || invoiceTypeSelections[row.id] ? 'Mapped' : 'Not Mapped'}
+                        </span>
+                      </td>
+                      <td>
+                        {invoiceTypeGroupEditing[6] ? (
+                          <Select
+                            options={getSelectOptions(invoiceTypeDropdownOptions, invoiceTypeSelections[row.id], invoiceTypeSelections, allInvoiceTypeOptions)}
+                            value={getSelectValue(invoiceTypeSelections[row.id], getSelectOptions(invoiceTypeDropdownOptions, invoiceTypeSelections[row.id], invoiceTypeSelections, allInvoiceTypeOptions))}
+                            onChange={(option) => handleInvoiceTypeSelectionChange(row.id, option)}
+                            isClearable={true}
+                            isSearchable={true}
+                            placeholder="Select mapping..."
+                            styles={selectStyles}
+                            menuPortalTarget={document.body}
+                          />
+                        ) : (
+                          <span>{row.mappedDisplayName || (invoiceTypeSelections[row.id] && allInvoiceTypeOptions.find(o => o.AutoIndex === invoiceTypeSelections[row.id])?.DisplayName) || '-'}</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div> */}
+
+        {/* OTHER INVOICE TYPE MASTER TABLE */}
+       {/* <div className="configure-card">
+          <div className="card-header">
+            <h2>Invoice Type Master</h2>
+            {masters.otherInvoiceTypeMaster && (
+              <div className="card-actions">
+                {!invoiceTypeGroupEditing['other'] ? (
+                  <button className="btn-edit" onClick={() => setInvoiceTypeGroupEditing(prev => ({ ...prev, other: true }))}>Edit</button>
+                ) : (
+                  <>
+                    <button className="btn-cancel" onClick={() => cancelInvoiceTypeGroupEdit('other')}>Cancel</button>
+                    <button className="btn-save" onClick={() => saveInvoiceTypeMappingByGroup('other')}>Save</button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="toggle-row">
+            <span>Do you have  Invoice Type?</span>
+            <button
+              className={`toggle-btn ${masters.otherInvoiceTypeMaster ? 'active' : ''}`}
+              onClick={() => toggleMaster('Other Invoice Type Master', masters.otherInvoiceTypeMaster)}
+            >
+              <div className="toggle-slider"></div>
+            </button>
+            <span className="toggle-label">{masters.otherInvoiceTypeMaster ? 'Yes' : 'No'}</span>
+          </div>
+
+          {masters.otherInvoiceTypeMaster && (
+            <div className="table-wrapper">
+              <table className="mapping-table">
+                <thead>
+                  <tr>
+                    <th>SlNo</th>
+                    <th>Existing Master</th>
+                    <th>Status</th>
+                    <th>Mapped Master</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {getInvoiceTypeGroupRows('other').map((row, index) => (
+                    <tr key={`other-${row.id}`}>
+                      <td>{index + 1}</td>
+                      <td>{row.description}</td>
+                      <td>
+                        <span className={`status-badge ${row.status || invoiceTypeSelections[row.id] ? 'mapped' : 'not-mapped'}`}>
+                          {row.status || invoiceTypeSelections[row.id] ? 'Mapped' : 'Not Mapped'}
+                        </span>
+                      </td>
+                      <td>
+                        {invoiceTypeGroupEditing['other'] ? (
+                          <Select
+                            options={getSelectOptions(invoiceTypeDropdownOptions, invoiceTypeSelections[row.id], invoiceTypeSelections, allInvoiceTypeOptions)}
+                            value={getSelectValue(invoiceTypeSelections[row.id], getSelectOptions(invoiceTypeDropdownOptions, invoiceTypeSelections[row.id], invoiceTypeSelections, allInvoiceTypeOptions))}
+                            onChange={(option) => handleInvoiceTypeSelectionChange(row.id, option)}
+                            isClearable={true}
+                            isSearchable={true}
+                            placeholder="Select mapping..."
+                            styles={selectStyles}
+                            menuPortalTarget={document.body}
+                          />
+                        ) : (
+                          <span>{row.mappedDisplayName || (invoiceTypeSelections[row.id] && allInvoiceTypeOptions.find(o => o.AutoIndex === invoiceTypeSelections[row.id])?.DisplayName) || '-'}</span>
                         )}
                       </td>
                     </tr>
@@ -1005,7 +1706,599 @@ const Master = () => {
             </div>
           )}
         </div>
-         */}
+
+        {/* ELECTRONIC ADDRESS SCHEME MASTER TABLE */}
+        <div className="configure-card">
+          <div className="card-header">
+            <h2>Electronic Address Scheme Master</h2>
+            {masters.electronicAddressSchemeMaster && (
+              <div className="card-actions">
+                {!isElectronicAddressSchemeEditing ? (
+                  <button className="btn-edit" onClick={() => setIsElectronicAddressSchemeEditing(true)}>Edit</button>
+                ) : (
+                  <>
+                    <button className="btn-cancel" onClick={() => { setIsElectronicAddressSchemeEditing(false); fetchElectronicAddressSchemeMapping(); }}>Cancel</button>
+                    <button className="btn-save" onClick={saveElectronicAddressSchemeMapping}>Save</button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="toggle-row">
+            <span>Do you have Electronic Address Scheme?</span>
+            <button
+              className={`toggle-btn ${masters.electronicAddressSchemeMaster ? 'active' : ''}`}
+              onClick={() => toggleMaster('Electronic Address Scheme Master', masters.electronicAddressSchemeMaster)}
+            >
+              <div className="toggle-slider"></div>
+            </button>
+            <span className="toggle-label">{masters.electronicAddressSchemeMaster ? 'Yes' : 'No'}</span>
+          </div>
+
+          {masters.electronicAddressSchemeMaster && (
+            <div className="table-wrapper">
+              <table className="mapping-table">
+                <thead>
+                  <tr>
+                    <th>SlNo</th>
+                    <th>Existing Master</th>
+                    <th>Status</th>
+                    <th>Mapped Master</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {electronicAddressSchemeTableData.map((row, index) => (
+                    <tr key={row.id}>
+                      <td>{index + 1}</td>
+                      <td>{row.description}</td>
+                      <td>
+                        <span className={`status-badge ${row.status || electronicAddressSchemeSelections[row.id] ? 'mapped' : 'not-mapped'}`}>
+                          {row.status || electronicAddressSchemeSelections[row.id] ? 'Mapped' : 'Not Mapped'}
+                        </span>
+                      </td>
+                      <td>
+                        {isElectronicAddressSchemeEditing ? (
+                          <Select
+                            options={getSelectOptions(electronicAddressSchemeDropdownOptions, electronicAddressSchemeSelections[row.id], electronicAddressSchemeSelections, allElectronicAddressSchemeOptions)}
+                            value={getSelectValue(electronicAddressSchemeSelections[row.id], getSelectOptions(electronicAddressSchemeDropdownOptions, electronicAddressSchemeSelections[row.id], electronicAddressSchemeSelections, allElectronicAddressSchemeOptions))}
+                            onChange={(option) => handleElectronicAddressSchemeSelectionChange(row.id, option)}
+                            isClearable={true}
+                            isSearchable={true}
+                            placeholder="Select mapping..."
+                            styles={selectStyles}
+                            menuPortalTarget={document.body}
+                          />
+                        ) : (
+                          <span>{row.mappedDisplayName || (electronicAddressSchemeSelections[row.id] && allElectronicAddressSchemeOptions.find(o => o.AutoIndex === electronicAddressSchemeSelections[row.id])?.DisplayName) || '-'}</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {/* OBJECT IDENTIFIER MASTER TABLE 
+        <div className="configure-card">
+          <div className="card-header">
+            <h2>Object Identifier Master</h2>
+            {masters.objectIdentifierMaster && (
+              <div className="card-actions">
+                {!isObjectIdentifierEditing ? (
+                  <button className="btn-edit" onClick={() => setIsObjectIdentifierEditing(true)}>Edit</button>
+                ) : (
+                  <>
+                    <button className="btn-cancel" onClick={() => { setIsObjectIdentifierEditing(false); fetchObjectIdentifierMapping(); }}>Cancel</button>
+                    <button className="btn-save" onClick={saveObjectIdentifierMapping}>Save</button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="toggle-row">
+            <span>Do you have Object Identifier?</span>
+            <button
+              className={`toggle-btn ${masters.objectIdentifierMaster ? 'active' : ''}`}
+              onClick={() => toggleMaster('Object Identifier Master', masters.objectIdentifierMaster)}
+            >
+              <div className="toggle-slider"></div>
+            </button>
+            <span className="toggle-label">{masters.objectIdentifierMaster ? 'Yes' : 'No'}</span>
+          </div>
+
+          {masters.objectIdentifierMaster && (
+            <div className="table-wrapper">
+              <table className="mapping-table">
+                <thead>
+                  <tr>
+                    <th>SlNo</th>
+                    <th>Existing Master</th>
+                    <th>Status</th>
+                    <th>Mapped Master</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {objectIdentifierTableData.map((row, index) => (
+                    <tr key={row.id}>
+                      <td>{index + 1}</td>
+                      <td>{row.description}</td>
+                      <td>
+                        <span className={`status-badge ${row.status || objectIdentifierSelections[row.id] ? 'mapped' : 'not-mapped'}`}>
+                          {row.status || objectIdentifierSelections[row.id] ? 'Mapped' : 'Not Mapped'}
+                        </span>
+                      </td>
+                      <td>
+                        {isObjectIdentifierEditing ? (
+                          <Select
+                            options={getSelectOptions(objectIdentifierDropdownOptions, objectIdentifierSelections[row.id], objectIdentifierSelections, allObjectIdentifierOptions)}
+                            value={getSelectValue(objectIdentifierSelections[row.id], getSelectOptions(objectIdentifierDropdownOptions, objectIdentifierSelections[row.id], objectIdentifierSelections, allObjectIdentifierOptions))}
+                            onChange={(option) => handleObjectIdentifierSelectionChange(row.id, option)}
+                            isClearable={true}
+                            isSearchable={true}
+                            placeholder="Select mapping..."
+                            styles={selectStyles}
+                            menuPortalTarget={document.body}
+                          />
+                        ) : (
+                          <span>{row.mappedDisplayName || (objectIdentifierSelections[row.id] && allObjectIdentifierOptions.find(o => o.AutoIndex === objectIdentifierSelections[row.id])?.DisplayName) || '-'}</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+        */}
+
+        {/* INVOICE TRANSACTION MASTER TABLE */}
+        <div className="configure-card">
+          <div className="card-header">
+            <h2>Invoice Transaction Master</h2>
+            {masters.invoiceTransactionMaster && (
+              <div className="card-actions">
+                {!isInvoiceTransactionEditing ? (
+                  <button className="btn-edit" onClick={() => setIsInvoiceTransactionEditing(true)}>Edit</button>
+                ) : (
+                  <>
+                    <button className="btn-cancel" onClick={() => { setIsInvoiceTransactionEditing(false); fetchInvoiceTransactionMapping(); }}>Cancel</button>
+                    <button className="btn-save" onClick={saveInvoiceTransactionMapping}>Save</button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="toggle-row">
+            <span>Do you have Invoice Transaction Type?</span>
+            <button
+              className={`toggle-btn ${masters.invoiceTransactionMaster ? 'active' : ''}`}
+              onClick={() => toggleMaster('Invoice Transaction Master', masters.invoiceTransactionMaster)}
+            >
+              <div className="toggle-slider"></div>
+            </button>
+            <span className="toggle-label">{masters.invoiceTransactionMaster ? 'Yes' : 'No'}</span>
+          </div>
+
+          {masters.invoiceTransactionMaster && (
+            <div className="table-wrapper">
+              <table className="mapping-table">
+                <thead>
+                  <tr>
+                    <th>SlNo</th>
+                    <th>Existing Master</th>
+                    <th>Status</th>
+                    <th>Mapped Master</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {invoiceTransactionTableData.map((row, index) => (
+                    <tr key={row.id}>
+                      <td>{index + 1}</td>
+                      <td>{row.description}</td>
+                      <td>
+                        <span className={`status-badge ${row.status || invoiceTransactionSelections[row.id] ? 'mapped' : 'not-mapped'}`}>
+                          {row.status || invoiceTransactionSelections[row.id] ? 'Mapped' : 'Not Mapped'}
+                        </span>
+                      </td>
+                      <td>
+                        {isInvoiceTransactionEditing ? (
+                          <Select
+                            options={getSelectOptions(invoiceTransactionDropdownOptions, invoiceTransactionSelections[row.id], invoiceTransactionSelections, allInvoiceTransactionOptions)}
+                            value={getSelectValue(invoiceTransactionSelections[row.id], getSelectOptions(invoiceTransactionDropdownOptions, invoiceTransactionSelections[row.id], invoiceTransactionSelections, allInvoiceTransactionOptions))}
+                            onChange={(option) => handleInvoiceTransactionSelectionChange(row.id, option)}
+                            isClearable={true}
+                            isSearchable={true}
+                            placeholder="Select mapping..."
+                            styles={selectStyles}
+                            menuPortalTarget={document.body}
+                          />
+                        ) : (
+                          <span>{row.mappedDisplayName || (invoiceTransactionSelections[row.id] && allInvoiceTransactionOptions.find(o => o.AutoIndex === invoiceTransactionSelections[row.id])?.DisplayName) || '-'}</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {/* CREDIT NOTE REASON MASTER TABLE */}
+        <div className="configure-card">
+          <div className="card-header">
+            <h2>Credit Note Reason Master</h2>
+            {masters.creditNoteReasonMaster && (
+              <div className="card-actions">
+                {!isCreditNoteReasonEditing ? (
+                  <button className="btn-edit" onClick={() => setIsCreditNoteReasonEditing(true)}>Edit</button>
+                ) : (
+                  <>
+                    <button className="btn-cancel" onClick={() => { setIsCreditNoteReasonEditing(false); fetchCreditNoteReasonMapping(); }}>Cancel</button>
+                    <button className="btn-save" onClick={saveCreditNoteReasonMapping}>Save</button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="toggle-row">
+            <span>Do you have Credit Note Reason?</span>
+            <button
+              className={`toggle-btn ${masters.creditNoteReasonMaster ? 'active' : ''}`}
+              onClick={() => toggleMaster('Credit Note Reason Master', masters.creditNoteReasonMaster)}
+            >
+              <div className="toggle-slider"></div>
+            </button>
+            <span className="toggle-label">{masters.creditNoteReasonMaster ? 'Yes' : 'No'}</span>
+          </div>
+
+          {masters.creditNoteReasonMaster && (
+            <div className="table-wrapper">
+              <table className="mapping-table">
+                <thead>
+                  <tr>
+                    <th>SlNo</th>
+                    <th>Existing Master</th>
+                    <th>Status</th>
+                    <th>Mapped Master</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {creditNoteReasonTableData.map((row, index) => (
+                    <tr key={row.id}>
+                      <td>{index + 1}</td>
+                      <td>{row.description}</td>
+                      <td>
+                        <span className={`status-badge ${row.status || creditNoteReasonSelections[row.id] ? 'mapped' : 'not-mapped'}`}>
+                          {row.status || creditNoteReasonSelections[row.id] ? 'Mapped' : 'Not Mapped'}
+                        </span>
+                      </td>
+                      <td>
+                        {isCreditNoteReasonEditing ? (
+                          <Select
+                            options={getSelectOptions(creditNoteReasonDropdownOptions, creditNoteReasonSelections[row.id], creditNoteReasonSelections, allCreditNoteReasonOptions)}
+                            value={getSelectValue(creditNoteReasonSelections[row.id], getSelectOptions(creditNoteReasonDropdownOptions, creditNoteReasonSelections[row.id], creditNoteReasonSelections, allCreditNoteReasonOptions))}
+                            onChange={(option) => handleCreditNoteReasonSelectionChange(row.id, option)}
+                            isClearable={true}
+                            isSearchable={true}
+                            placeholder="Select mapping..."
+                            styles={selectStyles}
+                            menuPortalTarget={document.body}
+                          />
+                        ) : (
+                          <span>{row.mappedDisplayName || (creditNoteReasonSelections[row.id] && allCreditNoteReasonOptions.find(o => o.AutoIndex === creditNoteReasonSelections[row.id])?.DisplayName) || '-'}</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {/* CHARGES MASTER TABLE */}
+        <div className="configure-card">
+          <div className="card-header">
+            <h2>Charges Master</h2>
+            {masters.chargesMaster && (
+              <div className="card-actions">
+                {!isChargesEditing ? (
+                  <button className="btn-edit" onClick={() => setIsChargesEditing(true)}>Edit</button>
+                ) : (
+                  <>
+                    <button className="btn-cancel" onClick={() => { setIsChargesEditing(false); fetchChargesMapping(); }}>Cancel</button>
+                    <button className="btn-save" onClick={saveChargesMapping}>Save</button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="toggle-row">
+            <span>Do you have Charges?</span>
+            <button
+              className={`toggle-btn ${masters.chargesMaster ? 'active' : ''}`}
+              onClick={() => toggleMaster('Charges Master', masters.chargesMaster)}
+            >
+              <div className="toggle-slider"></div>
+            </button>
+            <span className="toggle-label">{masters.chargesMaster ? 'Yes' : 'No'}</span>
+          </div>
+
+          {masters.chargesMaster && (
+            <div className="table-wrapper">
+              <table className="mapping-table">
+                <thead>
+                  <tr>
+                    <th>SlNo</th>
+                    <th>Existing Master</th>
+                    <th>Status</th>
+                    <th>Mapped Master</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {chargesTableData.map((row, index) => (
+                    <tr key={row.id}>
+                      <td>{index + 1}</td>
+                      <td>{row.description}</td>
+                      <td>
+                        <span className={`status-badge ${row.status || chargesSelections[row.id] ? 'mapped' : 'not-mapped'}`}>
+                          {row.status || chargesSelections[row.id] ? 'Mapped' : 'Not Mapped'}
+                        </span>
+                      </td>
+                      <td>
+                        {isChargesEditing ? (
+                          <Select
+                            options={getSelectOptions(chargesDropdownOptions, chargesSelections[row.id], chargesSelections, allChargesOptions)}
+                            value={getSelectValue(chargesSelections[row.id], getSelectOptions(chargesDropdownOptions, chargesSelections[row.id], chargesSelections, allChargesOptions))}
+                            onChange={(option) => handleChargesSelectionChange(row.id, option)}
+                            isClearable={true}
+                            isSearchable={true}
+                            placeholder="Select mapping..."
+                            styles={selectStyles}
+                            menuPortalTarget={document.body}
+                          />
+                        ) : (
+                          <span>{row.mappedDisplayName || (chargesSelections[row.id] && allChargesOptions.find(o => o.AutoIndex === chargesSelections[row.id])?.DisplayName) || '-'}</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {/* TDD SCOPE MASTER TABLE */}
+        <div className="configure-card">
+          <div className="card-header">
+            <h2>TDD Scope Master</h2>
+            {masters.tddScopeMaster && (
+              <div className="card-actions">
+                {!isTddScopeEditing ? (
+                  <button className="btn-edit" onClick={() => setIsTddScopeEditing(true)}>Edit</button>
+                ) : (
+                  <>
+                    <button className="btn-cancel" onClick={() => { setIsTddScopeEditing(false); fetchTddScopeMapping(); }}>Cancel</button>
+                    <button className="btn-save" onClick={saveTddScopeMapping}>Save</button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="toggle-row">
+            <span>Do you have TDD Scope?</span>
+            <button
+              className={`toggle-btn ${masters.tddScopeMaster ? 'active' : ''}`}
+              onClick={() => toggleMaster('TDD Scope Master', masters.tddScopeMaster)}
+            >
+              <div className="toggle-slider"></div>
+            </button>
+            <span className="toggle-label">{masters.tddScopeMaster ? 'Yes' : 'No'}</span>
+          </div>
+
+          {masters.tddScopeMaster && (
+            <div className="table-wrapper">
+              <table className="mapping-table">
+                <thead>
+                  <tr>
+                    <th>SlNo</th>
+                    <th>Existing Master</th>
+                    <th>Status</th>
+                    <th>Mapped Master</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {tddScopeTableData.map((row, index) => (
+                    <tr key={row.id}>
+                      <td>{index + 1}</td>
+                      <td>{row.description}</td>
+                      <td>
+                        <span className={`status-badge ${row.status || tddScopeSelections[row.id] ? 'mapped' : 'not-mapped'}`}>
+                          {row.status || tddScopeSelections[row.id] ? 'Mapped' : 'Not Mapped'}
+                        </span>
+                      </td>
+                      <td>
+                        {isTddScopeEditing ? (
+                          <Select
+                            options={getSelectOptions(tddScopeDropdownOptions, tddScopeSelections[row.id], tddScopeSelections, allTddScopeOptions)}
+                            value={getSelectValue(tddScopeSelections[row.id], getSelectOptions(tddScopeDropdownOptions, tddScopeSelections[row.id], tddScopeSelections, allTddScopeOptions))}
+                            onChange={(option) => handleTddScopeSelectionChange(row.id, option)}
+                            isClearable={true}
+                            isSearchable={true}
+                            placeholder="Select mapping..."
+                            styles={selectStyles}
+                            menuPortalTarget={document.body}
+                          />
+                        ) : (
+                          <span>{row.mappedDisplayName || (tddScopeSelections[row.id] && allTddScopeOptions.find(o => o.AutoIndex === tddScopeSelections[row.id])?.DisplayName) || '-'}</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {/* RCM TYPE MASTER TABLE */}
+        <div className="configure-card">
+          <div className="card-header">
+            <h2>Rcm Type Master</h2>
+            {masters.rcmTypeMaster && (
+              <div className="card-actions">
+                {!isRcmTypeEditing ? (
+                  <button className="btn-edit" onClick={() => setIsRcmTypeEditing(true)}>Edit</button>
+                ) : (
+                  <>
+                    <button className="btn-cancel" onClick={() => { setIsRcmTypeEditing(false); fetchRcmTypeMapping(); }}>Cancel</button>
+                    <button className="btn-save" onClick={saveRcmTypeMapping}>Save</button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="toggle-row">
+            <span>Do you have Rcm Type?</span>
+            <button
+              className={`toggle-btn ${masters.rcmTypeMaster ? 'active' : ''}`}
+              onClick={() => toggleMaster('Rcm Type Master', masters.rcmTypeMaster)}
+            >
+              <div className="toggle-slider"></div>
+            </button>
+            <span className="toggle-label">{masters.rcmTypeMaster ? 'Yes' : 'No'}</span>
+          </div>
+
+          {masters.rcmTypeMaster && (
+            <div className="table-wrapper">
+              <table className="mapping-table">
+                <thead>
+                  <tr>
+                    <th>SlNo</th>
+                    <th>Existing Master</th>
+                    <th>Status</th>
+                    <th>Mapped Master</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rcmTypeTableData.map((row, index) => (
+                    <tr key={row.id}>
+                      <td>{index + 1}</td>
+                      <td>{row.description}</td>
+                      <td>
+                        <span className={`status-badge ${row.status || rcmTypeSelections[row.id] ? 'mapped' : 'not-mapped'}`}>
+                          {row.status || rcmTypeSelections[row.id] ? 'Mapped' : 'Not Mapped'}
+                        </span>
+                      </td>
+                      <td>
+                        {isRcmTypeEditing ? (
+                          <Select
+                            options={getSelectOptions(rcmTypeDropdownOptions, rcmTypeSelections[row.id], rcmTypeSelections, allRcmTypeOptions)}
+                            value={getSelectValue(rcmTypeSelections[row.id], getSelectOptions(rcmTypeDropdownOptions, rcmTypeSelections[row.id], rcmTypeSelections, allRcmTypeOptions))}
+                            onChange={(option) => handleRcmTypeSelectionChange(row.id, option)}
+                            isClearable={true}
+                            isSearchable={true}
+                            placeholder="Select mapping..."
+                            styles={selectStyles}
+                            menuPortalTarget={document.body}
+                          />
+                        ) : (
+                          <span>{row.mappedDisplayName || (rcmTypeSelections[row.id] && allRcmTypeOptions.find(o => o.AutoIndex === rcmTypeSelections[row.id])?.DisplayName) || '-'}</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+          {/* Exempt Reason MASTER TABLE */}
+        <div className="configure-card">
+          <div className="card-header">
+            <h2>Exempt Reason Master</h2>
+            {masters.exemptReasonMaster && (
+              <div className="card-actions">
+                {!isExemptReasonEditing ? (
+                  <button className="btn-edit" onClick={() => setIsExemptReasonEditing(true)}>Edit</button>
+                ) : (
+                  <>
+                    <button className="btn-cancel" onClick={() => { setIsExemptReasonEditing(false); fetchExemptReasonMapping(); }}>Cancel</button>
+                    <button className="btn-save" onClick={saveExemptReasonMapping}>Save</button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="toggle-row">
+            <span>Do you have Exempt Reason?</span>
+            <button
+              className={`toggle-btn ${masters.exemptReasonMaster ? 'active' : ''}`}
+              onClick={() => toggleMaster('Exempt Reason Master', masters.exemptReasonMaster)}
+            >
+              <div className="toggle-slider"></div>
+            </button>
+            <span className="toggle-label">{masters.exemptReasonMaster ? 'Yes' : 'No'}</span>
+          </div>
+
+          {masters.exemptReasonMaster && (
+            <div className="table-wrapper">
+              <table className="mapping-table">
+                <thead>
+                  <tr>
+                    <th>SlNo</th>
+                    <th>Existing Master</th>
+                    <th>Status</th>
+                    <th>Mapped Master</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {exemptReasonTableData.map((row, index) => (
+                    <tr key={row.id}>
+                      <td>{index + 1}</td>
+                      <td>{row.description}</td>
+                      <td>
+                        <span className={`status-badge ${row.status || exemptReasonSelections[row.id] ? 'mapped' : 'not-mapped'}`}>
+                          {row.status || exemptReasonSelections[row.id] ? 'Mapped' : 'Not Mapped'}
+                        </span>
+                      </td>
+                      <td>
+                        {isExemptReasonEditing ? (
+                          <Select
+                            options={getSelectOptions(exemptReasonDropdownOptions, exemptReasonSelections[row.id], exemptReasonSelections, allExemptReasonOptions)}
+                            value={getSelectValue(exemptReasonSelections[row.id], getSelectOptions(exemptReasonDropdownOptions, exemptReasonSelections[row.id], exemptReasonSelections, allExemptReasonOptions))}
+                            onChange={(option) => handleExemptReasonSelectionChange(row.id, option)}
+                            isClearable={true}
+                            isSearchable={true}
+                            placeholder="Select mapping..."
+                            styles={selectStyles}
+                            menuPortalTarget={document.body}
+                          />
+                        ) : (
+                          <span>{row.mappedDisplayName || (exemptReasonSelections[row.id] && allExemptReasonOptions.find(o => o.AutoIndex === exemptReasonSelections[row.id])?.DisplayName) || '-'}</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
 
         {/* Currency MASTER TABLE */}
         <div className="configure-card">
@@ -1156,384 +2449,7 @@ const Master = () => {
           )}
         </div>
 
-        {/* PAYMENT MASTER TABLE */}
-       {/* <div className="configure-card">
-          <div className="card-header">
-            <h2>Payment Master</h2>
-            {masters.paymentMaster && (
-              <div className="card-actions">
-                {!isPaymentEditing ? (
-                  <button className="btn-edit" onClick={() => setIsPaymentEditing(true)}>Edit</button>
-                ) : (
-                  <>
-                    <button className="btn-cancel" onClick={() => { setIsPaymentEditing(false); fetchPaymentMapping(); }}>Cancel</button>
-                    <button className="btn-save" onClick={savePaymentMapping}>Save</button>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="toggle-row">
-            <span>Do you have Payment Type?</span>
-            <button
-              className={`toggle-btn ${masters.paymentMaster ? 'active' : ''}`}
-              onClick={() => toggleMaster('Payment Master', masters.paymentMaster)}
-            >
-              <div className="toggle-slider"></div>
-            </button>
-            <span className="toggle-label">{masters.paymentMaster ? 'Yes' : 'No'}</span>
-          </div>
-
-          {masters.paymentMaster && (
-            <div className="table-wrapper">
-              <table className="mapping-table">
-                <thead>
-                  <tr>
-                    <th>SlNo</th>
-                    <th>Existing Master</th>
-                    <th>Status</th>
-                    <th>Mapped Master</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {paymentTableData.map((row, index) => (
-                    <tr key={row.id}>
-                      <td>{index + 1}</td>
-                      <td>{row.description}</td>
-                      <td>
-                        <span className={`status-badge ${row.status || paymentSelections[row.id] ? 'mapped' : 'not-mapped'}`}>
-                          {row.status || paymentSelections[row.id] ? 'Mapped' : 'Not Mapped'}
-                        </span>
-                      </td>
-                      <td>
-                        {isPaymentEditing ? (
-                          <Select
-                            options={getSelectOptions(paymentDropdownOptions, paymentSelections[row.id], paymentSelections, allPaymentOptions)}
-                            value={getSelectValue(paymentSelections[row.id], getSelectOptions(paymentDropdownOptions, paymentSelections[row.id], paymentSelections, allPaymentOptions))}
-                            onChange={(option) => handlePaymentSelectionChange(row.id, option)}
-                            isClearable={true}
-                            isSearchable={true}
-                            placeholder="Select mapping..."
-                            styles={selectStyles}
-                            menuPortalTarget={document.body}
-                          />
-                        ) : (
-                          <span>{row.mappedDisplayName || (paymentSelections[row.id] && allPaymentOptions.find(o => o.AutoIndex === paymentSelections[row.id])?.DisplayName) || '-'}</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-*/}
-        {/* GENERAL LEDGER TYPE MASTER TABLE */}
-      {/*  <div className="configure-card">
-          <div className="card-header">
-            <h2>General Ledger Type Master</h2>
-            {masters.generalLedgerMaster && (
-              <div className="card-actions">
-                {!invoiceTypeGroupEditing[4] ? (
-                  <button className="btn-edit" onClick={() => setInvoiceTypeGroupEditing(prev => ({ ...prev, 4: true }))}>Edit</button>
-                ) : (
-                  <>
-                    <button className="btn-cancel" onClick={() => cancelInvoiceTypeGroupEdit(4)}>Cancel</button>
-                    <button className="btn-save" onClick={() => saveInvoiceTypeMappingByGroup(4)}>Save</button>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="toggle-row">
-            <span>Do you have General Ledger Type?</span>
-            <button
-              className={`toggle-btn ${masters.generalLedgerMaster ? 'active' : ''}`}
-              onClick={() => toggleMaster('General Ledger Type Master', masters.generalLedgerMaster)}
-            >
-              <div className="toggle-slider"></div>
-            </button>
-            <span className="toggle-label">{masters.generalLedgerMaster ? 'Yes' : 'No'}</span>
-          </div>
-
-          {masters.generalLedgerMaster && (
-            <div className="table-wrapper">
-              <table className="mapping-table">
-                <thead>
-                  <tr>
-                    <th>SlNo</th>
-                    <th>Existing Master</th>
-                    <th>Status</th>
-                    <th>Mapped Master</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {getInvoiceTypeGroupRows(4).map((row, index) => (
-                    <tr key={`4-${row.id}`}>
-                      <td>{index + 1}</td>
-                      <td>{row.description}</td>
-                      <td>
-                        <span className={`status-badge ${row.status || invoiceTypeSelections[row.id] ? 'mapped' : 'not-mapped'}`}>
-                          {row.status || invoiceTypeSelections[row.id] ? 'Mapped' : 'Not Mapped'}
-                        </span>
-                      </td>
-                      <td>
-                        {invoiceTypeGroupEditing[4] ? (
-                          <Select
-                            options={getSelectOptions(invoiceTypeDropdownOptions, invoiceTypeSelections[row.id], invoiceTypeSelections, allInvoiceTypeOptions)}
-                            value={getSelectValue(invoiceTypeSelections[row.id], getSelectOptions(invoiceTypeDropdownOptions, invoiceTypeSelections[row.id], invoiceTypeSelections, allInvoiceTypeOptions))}
-                            onChange={(option) => handleInvoiceTypeSelectionChange(row.id, option)}
-                            isClearable={true}
-                            isSearchable={true}
-                            placeholder="Select mapping..."
-                            styles={selectStyles}
-                            menuPortalTarget={document.body}
-                          />
-                        ) : (
-                          <span>{row.mappedDisplayName || (invoiceTypeSelections[row.id] && allInvoiceTypeOptions.find(o => o.AutoIndex === invoiceTypeSelections[row.id])?.DisplayName) || '-'}</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-*/}
-
-
-        {/* ACCOUNT PAYABLE TYPE MASTER TABLE */}
-      {/*  <div className="configure-card">
-          <div className="card-header">
-            <h2>Account Payable Type Master</h2>
-            {masters.accountPayableMaster && (
-              <div className="card-actions">
-                {!invoiceTypeGroupEditing[6] ? (
-                  <button className="btn-edit" onClick={() => setInvoiceTypeGroupEditing(prev => ({ ...prev, 6: true }))}>Edit</button>
-                ) : (
-                  <>
-                    <button className="btn-cancel" onClick={() => cancelInvoiceTypeGroupEdit(6)}>Cancel</button>
-                    <button className="btn-save" onClick={() => saveInvoiceTypeMappingByGroup(6)}>Save</button>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="toggle-row">
-            <span>Do you have Account Payable Type?</span>
-            <button
-              className={`toggle-btn ${masters.accountPayableMaster ? 'active' : ''}`}
-              onClick={() => toggleMaster('Account Payable Type Master', masters.accountPayableMaster)}
-            >
-              <div className="toggle-slider"></div>
-            </button>
-            <span className="toggle-label">{masters.accountPayableMaster ? 'Yes' : 'No'}</span>
-          </div>
-
-          {masters.accountPayableMaster && (
-            <div className="table-wrapper">
-              <table className="mapping-table">
-                <thead>
-                  <tr>
-                    <th>SlNo</th>
-                    <th>Existing Master</th>
-                    <th>Status</th>
-                    <th>Mapped Master</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {getInvoiceTypeGroupRows(6).map((row, index) => (
-                    <tr key={`6-${row.id}`}>
-                      <td>{index + 1}</td>
-                      <td>{row.description}</td>
-                      <td>
-                        <span className={`status-badge ${row.status || invoiceTypeSelections[row.id] ? 'mapped' : 'not-mapped'}`}>
-                          {row.status || invoiceTypeSelections[row.id] ? 'Mapped' : 'Not Mapped'}
-                        </span>
-                      </td>
-                      <td>
-                        {invoiceTypeGroupEditing[6] ? (
-                          <Select
-                            options={getSelectOptions(invoiceTypeDropdownOptions, invoiceTypeSelections[row.id], invoiceTypeSelections, allInvoiceTypeOptions)}
-                            value={getSelectValue(invoiceTypeSelections[row.id], getSelectOptions(invoiceTypeDropdownOptions, invoiceTypeSelections[row.id], invoiceTypeSelections, allInvoiceTypeOptions))}
-                            onChange={(option) => handleInvoiceTypeSelectionChange(row.id, option)}
-                            isClearable={true}
-                            isSearchable={true}
-                            placeholder="Select mapping..."
-                            styles={selectStyles}
-                            menuPortalTarget={document.body}
-                          />
-                        ) : (
-                          <span>{row.mappedDisplayName || (invoiceTypeSelections[row.id] && allInvoiceTypeOptions.find(o => o.AutoIndex === invoiceTypeSelections[row.id])?.DisplayName) || '-'}</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-
-        {/* OTHER INVOICE TYPE MASTER TABLE */}
-      
-      {/*   <div className="configure-card">
-          <div className="card-header">
-            <h2>Other Invoice Type Master</h2>
-            {masters.otherInvoiceTypeMaster && (
-              <div className="card-actions">
-                {!invoiceTypeGroupEditing['other'] ? (
-                  <button className="btn-edit" onClick={() => setInvoiceTypeGroupEditing(prev => ({ ...prev, other: true }))}>Edit</button>
-                ) : (
-                  <>
-                    <button className="btn-cancel" onClick={() => cancelInvoiceTypeGroupEdit('other')}>Cancel</button>
-                    <button className="btn-save" onClick={() => saveInvoiceTypeMappingByGroup('other')}>Save</button>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="toggle-row">
-            <span>Do you have Other Invoice Type?</span>
-            <button
-              className={`toggle-btn ${masters.otherInvoiceTypeMaster ? 'active' : ''}`}
-              onClick={() => toggleMaster('Other Invoice Type Master', masters.otherInvoiceTypeMaster)}
-            >
-              <div className="toggle-slider"></div>
-            </button>
-            <span className="toggle-label">{masters.otherInvoiceTypeMaster ? 'Yes' : 'No'}</span>
-          </div>
-
-          {masters.otherInvoiceTypeMaster && (
-            <div className="table-wrapper">
-              <table className="mapping-table">
-                <thead>
-                  <tr>
-                    <th>SlNo</th>
-                    <th>Existing Master</th>
-                    <th>Status</th>
-                    <th>Mapped Master</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {getInvoiceTypeGroupRows('other').map((row, index) => (
-                    <tr key={`other-${row.id}`}>
-                      <td>{index + 1}</td>
-                      <td>{row.description}</td>
-                      <td>
-                        <span className={`status-badge ${row.status || invoiceTypeSelections[row.id] ? 'mapped' : 'not-mapped'}`}>
-                          {row.status || invoiceTypeSelections[row.id] ? 'Mapped' : 'Not Mapped'}
-                        </span>
-                      </td>
-                      <td>
-                        {invoiceTypeGroupEditing['other'] ? (
-                          <Select
-                            options={getSelectOptions(invoiceTypeDropdownOptions, invoiceTypeSelections[row.id], invoiceTypeSelections, allInvoiceTypeOptions)}
-                            value={getSelectValue(invoiceTypeSelections[row.id], getSelectOptions(invoiceTypeDropdownOptions, invoiceTypeSelections[row.id], invoiceTypeSelections, allInvoiceTypeOptions))}
-                            onChange={(option) => handleInvoiceTypeSelectionChange(row.id, option)}
-                            isClearable={true}
-                            isSearchable={true}
-                            placeholder="Select mapping..."
-                            styles={selectStyles}
-                            menuPortalTarget={document.body}
-                          />
-                        ) : (
-                          <span>{row.mappedDisplayName || (invoiceTypeSelections[row.id] && allInvoiceTypeOptions.find(o => o.AutoIndex === invoiceTypeSelections[row.id])?.DisplayName) || '-'}</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
- */}
-        {/* INVOICE TRANSACTION MASTER TABLE */}
-       
-       {/* <div className="configure-card">
-          <div className="card-header">
-            <h2>Invoice Transaction Master</h2>
-            {masters.invoiceTransactionMaster && (
-              <div className="card-actions">
-                {!isInvoiceTransactionEditing ? (
-                  <button className="btn-edit" onClick={() => setIsInvoiceTransactionEditing(true)}>Edit</button>
-                ) : (
-                  <>
-                    <button className="btn-cancel" onClick={() => { setIsInvoiceTransactionEditing(false); fetchInvoiceTransactionMapping(); }}>Cancel</button>
-                    <button className="btn-save" onClick={saveInvoiceTransactionMapping}>Save</button>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="toggle-row">
-            <span>Do you have Invoice Transaction Type?</span>
-            <button
-              className={`toggle-btn ${masters.invoiceTransactionMaster ? 'active' : ''}`}
-              onClick={() => toggleMaster('Invoice Transaction Master', masters.invoiceTransactionMaster)}
-            >
-              <div className="toggle-slider"></div>
-            </button>
-            <span className="toggle-label">{masters.invoiceTransactionMaster ? 'Yes' : 'No'}</span>
-          </div>
-
-          {masters.invoiceTransactionMaster && (
-            <div className="table-wrapper">
-              <table className="mapping-table">
-                <thead>
-                  <tr>
-                    <th>SlNo</th>
-                    <th>Existing Master</th>
-                    <th>Status</th>
-                    <th>Mapped Master</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {invoiceTransactionTableData.map((row, index) => (
-                    <tr key={row.id}>
-                      <td>{index + 1}</td>
-                      <td>{row.description}</td>
-                      <td>
-                        <span className={`status-badge ${row.status || invoiceTransactionSelections[row.id] ? 'mapped' : 'not-mapped'}`}>
-                          {row.status || invoiceTransactionSelections[row.id] ? 'Mapped' : 'Not Mapped'}
-                        </span>
-                      </td>
-                      <td>
-                        {isInvoiceTransactionEditing ? (
-                          <Select
-                            options={getSelectOptions(invoiceTransactionDropdownOptions, invoiceTransactionSelections[row.id], invoiceTransactionSelections, allInvoiceTransactionOptions)}
-                            value={getSelectValue(invoiceTransactionSelections[row.id], getSelectOptions(invoiceTransactionDropdownOptions, invoiceTransactionSelections[row.id], invoiceTransactionSelections, allInvoiceTransactionOptions))}
-                            onChange={(option) => handleInvoiceTransactionSelectionChange(row.id, option)}
-                            isClearable={true}
-                            isSearchable={true}
-                            placeholder="Select mapping..."
-                            styles={selectStyles}
-                            menuPortalTarget={document.body}
-                          />
-                        ) : (
-                          <span>{row.mappedDisplayName || (invoiceTransactionSelections[row.id] && allInvoiceTransactionOptions.find(o => o.AutoIndex === invoiceTransactionSelections[row.id])?.DisplayName) || '-'}</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
- */}
-
-
         {/* VAT MASTER TABLE */}
-      {/*
         <div className="configure-card">
           <div className="card-header">
             <h2>VAT Master</h2>
@@ -1606,7 +2522,7 @@ const Master = () => {
             </div>
           )}
         </div>
-*/}
+
 
 
       </div>
@@ -1614,5 +2530,4 @@ const Master = () => {
   );
 };
 
-export default Master;
-
+export default Configure;

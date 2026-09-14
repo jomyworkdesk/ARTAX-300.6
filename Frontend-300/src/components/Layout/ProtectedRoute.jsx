@@ -1,7 +1,8 @@
 import { Navigate, Outlet } from 'react-router-dom';
+import { getSessionItem } from '../../services/sessionStorageService';
 
 const ProtectedRoute = () => {
-  const token = localStorage.getItem('token');
+  const token = getSessionItem('token');
   
   if (!token) {
     return <Navigate to="/login" replace />;

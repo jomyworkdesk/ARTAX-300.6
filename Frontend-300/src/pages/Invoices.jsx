@@ -1,24 +1,21 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 
-import { Search, Eye, ChevronLeft, ChevronRight, Send, ArrowRight, AlertTriangle, Clock, CheckCircle, ArrowUp, ArrowDown, RotateCw, Download } from 'lucide-react';
+import { Search, Eye, Info, ChevronLeft, ChevronRight, Send, ArrowRight, AlertTriangle, Clock, CheckCircle, ArrowUp, ArrowDown, RotateCw } from 'lucide-react';
 import { useSnackbar } from '../components/Snackbar';
 import InvoiceDetailsModal from '../components/Invoices/InvoiceDetailsModal';
+import PurchaseTransactionModal from '../components/Invoices/PurchaseTransactionModal';
 import { getDocumentTypeConfig } from '../utils/documentTypeConfig';
-import { API_BASE_URL, apiFetch } from '../services/apiService';
+import { API_BASE_URL, apiFetch, validateSendConfiguration } from '../services/apiService';
 import '../Styles/Invoices.css';
 
 const AUTO_REFRESH_INTERVAL_MS = 5000;
-const AUTO_REFRESH_DOCUMENT_TYPES = new Set(['invoice', 'creditNote', 'purchase', 'apCreditNote']);
-
-const handleAuthFailure = (message) => {
-  localStorage.removeItem('token');
-  localStorage.removeItem('SessionId');
-  localStorage.removeItem('UserName');
-  localStorage.removeItem('AgentId');
-  localStorage.removeItem('DatabaseName');
-  window.location.href = '/login';
-  return message || 'Session expired. Please login again.';
-};
+const AUTO_REFRESH_DOCUMENT_TYPES = new Set(['invoice', 'creditNote']);
+const OUTBOUND_TRANSACTION_TABS = [
+  'outbound',
+  'c2_tdd_outbound',
+  'mls_inbound',
+  'c2_tdd_mls_inbound'
+];
 
 const Invoices = ({ initialDocumentType = 'invoice' }) => {
   const snackbar = useSnackbar();
@@ -26,6 +23,7 @@ const Invoices = ({ initialDocumentType = 'invoice' }) => {
   const [activeTab, setActiveTab] = useState('All');
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedInvoice, setSelectedInvoice] = useState(null);
+  const [selectedTransactionInvoice, setSelectedTransactionInvoice] = useState(null);
   const [selectedInvoices, setSelectedInvoices] = useState(new Set());
   const [searchQuery, setSearchQuery] = useState('');
   const [rowsPerPage, setRowsPerPage] = useState(50);
@@ -45,15 +43,13 @@ const Invoices = ({ initialDocumentType = 'invoice' }) => {
   const [dashboardCounts, setDashboardCounts] = useState({});
   const autoRefreshInFlight = useRef(false);
   const documentConfig = getDocumentTypeConfig(activeDocumentType);
-  const isPurchaseView = activeDocumentType === 'purchase' || activeDocumentType === 'apCreditNote';
 
-  const tabs = isPurchaseView ? [
-    { id: 'All', label: 'All', count: dashboardCounts.total || 0 }
-  ] : [
+  const tabs = [
     { id: 'All', label: 'All', count: dashboardCounts.total || 0 },
     { id: 'Pending', label: 'Pending', count: dashboardCounts.pending || 0 },
     { id: 'Success', label: 'Success', count: dashboardCounts.success || dashboardCounts.received || 0 },
-    { id: 'Failed', label: 'Failed', count: dashboardCounts.failed || dashboardCounts.error || 0 },
+    { id: 'Failed', label: 'Failed', count: dashboardCounts.failed || 0 },
+    { id: 'Error', label: 'Error', count: dashboardCounts.error || 0 },
   ];
 
   const [loading, setLoading] = useState(false);
@@ -65,7 +61,8 @@ const Invoices = ({ initialDocumentType = 'invoice' }) => {
     || updatingInvoices
     || sendingInvoices
     || syncingTransactions
-    || !!selectedInvoice;
+    || !!selectedInvoice
+    || !!selectedTransactionInvoice;
   const totalAllInvoices = Number(dashboardCounts.total) || 0;
   const loadedInvoiceCount = activeTab === 'All'
     ? apiInvoices.length
@@ -80,6 +77,7 @@ const Invoices = ({ initialDocumentType = 'invoice' }) => {
     setCurrentPage(1);
     setSelectedInvoices(new Set());
     setSelectedInvoice(null);
+    setSelectedTransactionInvoice(null);
   }, [initialDocumentType]);
 
   const formatDate = (dateStr) => {
@@ -92,12 +90,9 @@ const Invoices = ({ initialDocumentType = 'invoice' }) => {
     return `${day}-${month}-${year}`;
   };
 
-  const getCurrencyCode = (source) =>
-    String(source?.invoice_currency_code ?? source?.InvoiceCurrencyCode ?? '').trim().toUpperCase();
-
-  const formatCurrency = (amount, currencyCode) => {
+  const formatCurrency = (amount, currencyCode = 'AED') => {
     if (amount === null || amount === undefined || amount === '') return '';
-    const currency = String(currencyCode || '').trim().toUpperCase();
+    const currency = String(currencyCode || 'AED').trim().toUpperCase();
     const number = Number(amount);
     const formattedAmount = Number.isFinite(number)
       ? number.toLocaleString('en-AE', {
@@ -105,7 +100,7 @@ const Invoices = ({ initialDocumentType = 'invoice' }) => {
         maximumFractionDigits: 2
       })
       : amount;
-    return currency ? `${currency} ${formattedAmount}` : String(formattedAmount);
+    return `${currency} ${formattedAmount}`;
   };
 
   const getSortableDateValue = (dateStr) => {
@@ -119,7 +114,22 @@ const Invoices = ({ initialDocumentType = 'invoice' }) => {
     if (status === 2 || status === '2') return 'Sent';
     if (status === 3 || status === '3') return 'Success';
     if (status === 4 || status === '4') return 'Failed';
+    if (status === 6 || status === '6') return 'Error';
+    const normalizedText = String(status || '').trim().toUpperCase();
+    if (normalizedText === 'PENDING') return 'Pending';
+    if (normalizedText === 'SENT') return 'Sent';
+    if (normalizedText === 'SUCCESS') return 'Success';
+    if (normalizedText === 'FAILED') return 'Failed';
+    if (normalizedText === 'ERROR') return 'Error';
     return status || 'Pending';
+  };
+
+  const formatSuccessColumnStatus = (status) => {
+    if (status === 3 || status === '3') return 'Sucess(ASP)';
+    if (status === 4 || status === '4') return 'FAILED (ASP)';
+    if (status === 1 || status === '1') return 'PENDING (SAGE)';
+    if (status === 6 || status === '6') return 'ERROR (SAGE)';
+    return normalizeStatus(status);
   };
 
   const isStatusThree = (status) => status === 3 || status === '3';
@@ -128,27 +138,21 @@ const Invoices = ({ initialDocumentType = 'invoice' }) => {
     const params = new URLSearchParams();
     if (fromDate) params.set('fromDate', fromDate);
     if (toDate) params.set('toDate', toDate);
-    if (documentConfig.purchaseInvoiceTypeCode) {
-      params.set('invoiceTypeCode', documentConfig.purchaseInvoiceTypeCode);
-    }
     const response = await apiFetch(`${documentConfig.apiBase}/dashboard?${params.toString()}`);
     if (!response.ok) throw new Error('Failed to fetch dashboard');
     const data = await response.json();
     setDashboardCounts(data || {});
-  }, [documentConfig.apiBase, documentConfig.purchaseInvoiceTypeCode, startDate, endDate]);
+  }, [documentConfig.apiBase, startDate, endDate]);
 
   const fetchInvoices = useCallback(async (type, fromDate = startDate, toDate = endDate) => {
     const params = new URLSearchParams({ type });
     if (fromDate) params.set('fromDate', fromDate);
     if (toDate) params.set('toDate', toDate);
-    if (documentConfig.purchaseInvoiceTypeCode) {
-      params.set('invoiceTypeCode', documentConfig.purchaseInvoiceTypeCode);
-    }
     const response = await apiFetch(`${documentConfig.apiBase}/${documentConfig.listPath}?${params.toString()}`);
     if (!response.ok) throw new Error(`Failed to fetch ${documentConfig.itemLabelPlural}`);
     const data = await response.json();
     setApiInvoices(Array.isArray(data) ? data : []);
-  }, [documentConfig.apiBase, documentConfig.itemLabelPlural, documentConfig.listPath, documentConfig.purchaseInvoiceTypeCode, startDate, endDate]);
+  }, [documentConfig.apiBase, documentConfig.itemLabelPlural, documentConfig.listPath, startDate, endDate]);
 
   const refreshInvoiceData = useCallback(async ({
     showSuccessMessage = false,
@@ -215,7 +219,7 @@ const Invoices = ({ initialDocumentType = 'invoice' }) => {
     setCurrentPage(1);
   }, [activeTab, activeDocumentType, searchQuery, rowsPerPage, startDate, endDate]);
 
-  const getStatusBadge = (status) => {
+  const getStatusBadge = (status, displayStatus) => {
     const normalizedStatus = normalizeStatus(status);
     if (!normalizedStatus) return '';
     const statusMap = {
@@ -223,19 +227,31 @@ const Invoices = ({ initialDocumentType = 'invoice' }) => {
       'Sent': 'warning',
       'Pending': 'neutral',
       'Success': 'success',
+      'Accepted': 'success',
+      'Rejected': 'error',
       'Failed': 'error',
+      'Error': 'warning',
       'Processing': 'warning'
     };
     const badgeType = statusMap[normalizedStatus] || 'neutral';
-    return <span className={`badge ${badgeType}`}>{normalizedStatus}</span>;
+    return <span className={`badge ${badgeType}`}>{displayStatus || normalizedStatus}</span>;
   };
 
+  const getResponseStatus = (status) => {
+    const normalizedStatus = normalizeStatus(status);
+    if (normalizedStatus === 'Accepted' || normalizedStatus === 'Rejected' || normalizedStatus === 'Pending') {
+      return normalizedStatus;
+    }
+    if (normalizedStatus === 'Success') return 'Accepted';
+    return 'Pending';
+  };
 
   const getTabIcon = (tabId) => {
     switch (tabId) {
       case 'Sent': return <Send size={16} className="tab-icon" />;
       case 'Success': return <CheckCircle size={16} className="tab-icon" />;
       case 'Failed': return <AlertTriangle size={16} className="tab-icon" />;
+      case 'Error': return <AlertTriangle size={16} className="tab-icon" />;
       case 'Pending': return <Clock size={16} className="tab-icon" />;
       default: return null;
     }
@@ -246,9 +262,12 @@ const Invoices = ({ initialDocumentType = 'invoice' }) => {
     client: item.Customer || '',
     date: formatDate(item.InvoiceIssueDate),
     dateSortValue: getSortableDateValue(item.InvoiceIssueDate),
-    amount: formatCurrency(item.InvTotIncl, getCurrencyCode(item)),
+    amount: formatCurrency(item.InvTotIncl, item.InvoiceCurrencyCode || item.invoice_currency_code),
     amountSortValue: Number(item.InvTotIncl) || 0,
     status: normalizeStatus(item.Status),
+    statusDisplay: formatSuccessColumnStatus(item.Status),
+    c3Response: getResponseStatus(item.C3ResponseStatus || 'Pending'),
+    c5Response: getResponseStatus(item.C5ResponseStatus || 'Pending'),
     isStatusThree: isStatusThree(item.Status),
     rawData: item
   }));
@@ -361,7 +380,7 @@ const Invoices = ({ initialDocumentType = 'invoice' }) => {
     }
   };
 
-  const isAllSelected = !isPurchaseView && paginatedInvoices.length > 0 && paginatedInvoices.every(inv => selectedInvoices.has(inv.id));
+  const isAllSelected = paginatedInvoices.length > 0 && paginatedInvoices.every(inv => selectedInvoices.has(inv.id));
   const selectedInvoiceRows = displayInvoices.filter(invoice => selectedInvoices.has(invoice.id));
   const hasSelectedStatusThree = selectedInvoiceRows.some(invoice => invoice.isStatusThree);
   const isSendDisabled = selectedInvoices.size === 0 || sendingInvoices || hasSelectedStatusThree;
@@ -382,6 +401,8 @@ const Invoices = ({ initialDocumentType = 'invoice' }) => {
 
     try {
       setSendingInvoices(true);
+      await validateSendConfiguration();
+
       const response = await apiFetch(`${documentConfig.apiBase}/${documentConfig.sendPath}`, {
         method: 'POST',
         headers: {
@@ -393,9 +414,6 @@ const Invoices = ({ initialDocumentType = 'invoice' }) => {
       const data = await response.json();
 
       if (!response.ok) {
-        if (response.status === 401 || data.message?.toLowerCase().includes('token')) {
-          throw new Error(handleAuthFailure(data.message));
-        }
         throw new Error(data.message || 'Failed to send XML');
       }
 
@@ -408,7 +426,9 @@ const Invoices = ({ initialDocumentType = 'invoice' }) => {
       }
     } catch (err) {
       console.error('Document send error', err);
-      snackbar.error(`Failed to send ${documentConfig.itemLabelPlural}: ${err.message}`);
+      snackbar.error(err.isSendValidationError
+        ? err.message
+        : `Failed to send ${documentConfig.itemLabelPlural}: ${err.message}`);
     } finally {
       setSendingInvoices(false);
     }
@@ -476,40 +496,6 @@ const Invoices = ({ initialDocumentType = 'invoice' }) => {
     snackbar.success(`Range updated: ${tempStartDate} to ${tempEndDate}`);
   };
 
-  const handleExportPurchases = async () => {
-    const params = new URLSearchParams();
-    if (startDate) params.set('fromDate', startDate);
-    if (endDate) params.set('toDate', endDate);
-    if (searchQuery.trim()) params.set('search', searchQuery.trim());
-    if (documentConfig.purchaseInvoiceTypeCode) {
-      params.set('invoiceTypeCode', documentConfig.purchaseInvoiceTypeCode);
-    }
-
-    try {
-      const response = await apiFetch(`${documentConfig.apiBase}/export?${params.toString()}`);
-
-      if (!response.ok) {
-        const message = await response.text();
-        throw new Error(message || `Failed to export ${documentConfig.itemLabelPlural}`);
-      }
-
-      const blob = await response.blob();
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      const today = new Date().toISOString().slice(0, 10);
-      link.href = url;
-      link.download = `${documentConfig.xmlFilenamePrefix}s-${today}.xlsx`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
-      snackbar.success(`${documentConfig.itemLabelPlural} exported`);
-    } catch (err) {
-      console.error('Purchase export error', err);
-      snackbar.error(`Failed to export ${documentConfig.itemLabelPlural}: ${err.message}`);
-    }
-  };
-
   return (
     <div className="invoices-page">
       <div className="page-header">
@@ -521,7 +507,7 @@ const Invoices = ({ initialDocumentType = 'invoice' }) => {
           </div>
           <div className="sync-progress-card" title={`${loadedInvoiceCount} of ${totalAllInvoices} ${documentConfig.itemLabelPlural} loaded`}>
             <div className="sync-progress-meta">
-              <span className="sync-progress-label">{isPurchaseView ? documentConfig.itemLabelPlural : 'Sage Transaction Sync'}</span>
+              <span className="sync-progress-label">Sage Transaction Sync</span>
               <span className="sync-progress-count">{loadedInvoiceCount}/{totalAllInvoices}</span>
             </div>
             <div className="sync-progress-track">
@@ -543,36 +529,22 @@ const Invoices = ({ initialDocumentType = 'invoice' }) => {
             {syncingTransactions ? 'Syncing...' : 'Sync'}
           </button>
           */}
-          {!isPurchaseView && (
-            <>
-              <button
-                className={`btn-secondary update-btn ${selectedInvoices.size === 0 || updatingInvoices ? 'disabled' : ''}`}
-                onClick={handleUpdateInvoices}
-                disabled={selectedInvoices.size === 0 || updatingInvoices}
-              >
-                <RotateCw size={18} />
-                {updatingInvoices ? 'Updating...' : `Update (${selectedInvoices.size})`}
-              </button>
-              <button
-                className={`send-btn ${isSendDisabled ? 'disabled' : ''}`}
-                onClick={handleSendInvoices}
-                disabled={isSendDisabled}
-              >
-                <Send size={18} />
-                {sendingInvoices ? 'Sending...' : `Send (${selectedInvoices.size})`}
-              </button>
-            </>
-          )}
-          {isPurchaseView && (
-            <button
-              className="btn-secondary"
-              onClick={handleExportPurchases}
-              title={`Export filtered ${documentConfig.itemLabelPlural}`}
-            >
-              <Download size={18} />
-              Excel
+          <button
+            className={`btn-secondary update-btn ${selectedInvoices.size === 0 || updatingInvoices ? 'disabled' : ''}`}
+            onClick={handleUpdateInvoices}
+            disabled={selectedInvoices.size === 0 || updatingInvoices}
+          >
+            <RotateCw size={18} />
+            {updatingInvoices ? 'Updating...' : `Update (${selectedInvoices.size})`}
+          </button>
+          <button
+            className={`send-btn ${isSendDisabled ? 'disabled' : ''}`}
+            onClick={handleSendInvoices}
+            disabled={isSendDisabled}
+          >
+            <Send size={18} />
+            {sendingInvoices ? 'Sending...' : `Send (${selectedInvoices.size})`}
             </button>
-          )}
         </div>
       </div>
 
@@ -641,22 +613,20 @@ const Invoices = ({ initialDocumentType = 'invoice' }) => {
             <table className="data-table">
               <thead>
                 <tr>
-                  {!isPurchaseView && (
-                    <th className="checkbox-col">
-                      <input
-                        type="checkbox"
-                        className="table-checkbox"
-                        checked={isAllSelected}
-                        onChange={(e) => handleSelectAll(e.target.checked)}
-                      />
-                    </th>
-                  )}
+                  <th className="checkbox-col">
+                    <input
+                      type="checkbox"
+                      className="table-checkbox"
+                      checked={isAllSelected}
+                      onChange={(e) => handleSelectAll(e.target.checked)}
+                    />
+                  </th>
                   <th>Sl No</th>
                   <th className="sortable-th" onClick={() => handleSort('id')}>
                     {documentConfig.numberColumnLabel} {getSortIcon('id')}
                   </th>
                   <th className="sortable-th" onClick={() => handleSort('client')}>
-                    {isPurchaseView ? 'Supplier' : 'Customer'} {getSortIcon('client')}
+                    Customer {getSortIcon('client')}
                   </th>
                   <th className="sortable-th date-col" onClick={() => handleSort('date')}>
                     Date {getSortIcon('date')}
@@ -664,39 +634,59 @@ const Invoices = ({ initialDocumentType = 'invoice' }) => {
                   <th className="text-right sortable-th" onClick={() => handleSort('amount')}>
                     Amount {getSortIcon('amount')}
                   </th>
-                  {!isPurchaseView && (
-                    <th className="sortable-th" onClick={() => handleSort('status')}>
-                      Status {getSortIcon('status')}
-                    </th>
-                  )}
+                  <th className="sortable-th" onClick={() => handleSort('status')}>
+                    Status {getSortIcon('status')}
+                  </th>
+
+                   <th className="sortable-th" onClick={() => handleSort('c3Response')}>
+                    C3 Response {getSortIcon('c3Response')}
+                  </th>
+
+                   <th className="sortable-th" onClick={() => handleSort('c5Response')}>
+                    C5 Response {getSortIcon('c5Response')}
+                  </th>
+
                   <th className="text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {paginatedInvoices.length === 0 ? (
                   <tr>
-                    <td colSpan={isPurchaseView ? 6 : 8} className="text-center text-secondary">No {documentConfig.itemLabelPlural} exist</td>
+                    <td colSpan={10} className="text-center text-secondary">No {documentConfig.itemLabelPlural} exist</td>
                   </tr>
                 ) : (
                   paginatedInvoices.map((invoice, idx) => (
-                    <tr key={invoice.id} className={invoice.status === 'Failed' ? 'row-highlight' : ''}>
-                      {!isPurchaseView && (
-                        <td className="checkbox-col">
-                          <input
-                            type="checkbox"
-                            className="table-checkbox"
-                            checked={selectedInvoices.has(invoice.id)}
-                            onChange={() => handleCheckboxChange(invoice.id)}
-                          />
-                        </td>
-                      )}
+                    <tr
+                      key={invoice.id}
+                      className={invoice.status === 'Failed' ? 'row-highlight' : invoice.status === 'Error' ? 'row-warning' : ''}
+                    >
+                      <td className="checkbox-col">
+                        <input
+                          type="checkbox"
+                          className="table-checkbox"
+                          checked={selectedInvoices.has(invoice.id)}
+                          onChange={() => handleCheckboxChange(invoice.id)}
+                        />
+                      </td>
                       <td className="sl-no">{pageStartIndex + idx + 1}</td>
                       <td className="font-medium">{invoice.id}</td>
                       <td>{invoice.client}</td>
                       <td className="text-secondary date-col">{invoice.date}</td>
                       <td className="font-medium text-right">{invoice.amount}</td>
-                      {!isPurchaseView && <td>{getStatusBadge(invoice.status)}</td>}
+                      <td>{getStatusBadge(invoice.status, invoice.statusDisplay)}</td>
+                      <td>{getStatusBadge(invoice.c3Response)}</td>
+
+                      <td>{getStatusBadge(invoice.c5Response)}</td>
+
                       <td className="text-right">
+                        <button
+                          className="action-btn"
+                          type="button"
+                          onClick={() => setSelectedTransactionInvoice(invoice.rawData)}
+                          title="Transaction Info"
+                        >
+                          <Info size={18} />
+                        </button>
                         <button
                           className="action-btn"
                           onClick={() => setSelectedInvoice(invoice.rawData)}
@@ -764,6 +754,14 @@ const Invoices = ({ initialDocumentType = 'invoice' }) => {
         invoice={selectedInvoice}
         documentType={activeDocumentType}
         onUpdated={refreshInvoiceData}
+      />
+
+      <PurchaseTransactionModal
+        isOpen={!!selectedTransactionInvoice}
+        onClose={() => setSelectedTransactionInvoice(null)}
+        invoice={selectedTransactionInvoice}
+        apiBase={documentConfig.apiBase}
+        transactionTabs={OUTBOUND_TRANSACTION_TABS}
       />
 
     </div>

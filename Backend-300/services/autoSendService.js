@@ -3,7 +3,7 @@ const queueRepository = require("../repositories/eInvoiceQueueRepository");
 const invoiceSendService = require("./invoiceSendService");
 const creditNoteSendService = require("./creditNoteSendService");
 
-const AUTO_SEND_BATCH_SIZE = Number(process.env.AUTO_SEND_BATCH_SIZE) || 5;
+const AUTO_SEND_BATCH_SIZE = Number(process.env.AUTO_SEND_BATCH_SIZE);
 const SYSTEM_CREATED_BY = "autosend";
 
 let isRunning = false;

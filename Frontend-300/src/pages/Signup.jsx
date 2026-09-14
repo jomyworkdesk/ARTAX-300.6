@@ -1,15 +1,21 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Lock, UserPlus, ShieldCheck, X } from 'lucide-react';
-import { apiUrl } from '../config/api';
+import Select from 'react-select';
+import { API_BASE_URL, apiFetch } from '../services/apiService';
 import '../Styles/Login.css';
 
 const Signup = () => {
   const navigate = useNavigate();
-  const [username, setUsername] = useState('');
+  const [databases, setDatabases] = useState([]);
+  const [selectedDatabase, setSelectedDatabase] = useState(null);
+  const [users, setUsers] = useState([]);
+  const [selectedUser, setSelectedUser] = useState(null);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [isFetchingDatabases, setIsFetchingDatabases] = useState(false);
+  const [isFetchingUsers, setIsFetchingUsers] = useState(false);
   const [toast, setToast] = useState(null);
 
   // Password validation logic
@@ -33,12 +39,78 @@ const Signup = () => {
     setToast({ type, message });
   };
 
+  useEffect(() => {
+    const fetchDatabases = async () => {
+      setIsFetchingDatabases(true);
+      try {
+        const response = await apiFetch(`${API_BASE_URL}/databases`, { auth: false });
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+          throw new Error(data.message || 'Failed to fetch databases');
+        }
+
+        setDatabases((data.data || []).map((database) => ({
+          value: database.name,
+          label: database.name
+        })));
+      } catch (fetchError) {
+        showToast('error', fetchError.message || 'Failed to load database list');
+      } finally {
+        setIsFetchingDatabases(false);
+      }
+    };
+
+    fetchDatabases();
+  }, []);
+
+  useEffect(() => {
+    if (!selectedDatabase) {
+      setUsers([]);
+      setSelectedUser(null);
+      return;
+    }
+
+    const fetchAgents = async () => {
+      setIsFetchingUsers(true);
+      setSelectedUser(null);
+      try {
+        const response = await apiFetch(
+          `${API_BASE_URL}/agents?DatabaseName=${encodeURIComponent(selectedDatabase.value)}`,
+          { auth: false }
+        );
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+          throw new Error(data.message || 'Failed to fetch agents');
+        }
+
+        const formattedUsers = (data.data || []).map((agent) => ({
+          value: agent.idAgents,
+          label: agent.UserName
+        }));
+
+        setUsers(formattedUsers);
+      } catch (fetchError) {
+        showToast('error', fetchError.message || 'Failed to load agents list');
+      } finally {
+        setIsFetchingUsers(false);
+      }
+    };
+
+    fetchAgents();
+  }, [selectedDatabase]);
+
   const handleSignup = async (e) => {
     e.preventDefault();
     setToast(null);
 
-    if (!username.trim()) {
-      showToast('error', 'Please enter a username');
+    if (!selectedDatabase) {
+      showToast('error', 'Please select a database');
+      return;
+    }
+    if (!selectedUser) {
+      showToast('error', 'Please select a username');
       return;
     }
     if (!isLengthValid || !hasUpperCase || !hasNumber) {
@@ -52,13 +124,16 @@ const Signup = () => {
 
     setIsLoading(true);
     try {
-      const response = await fetch(apiUrl('/api/signup'), {
+      const response = await apiFetch(`${API_BASE_URL}/signup`, {
         method: 'POST',
+        auth: false,
         headers: {
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          UserName: username.trim(),
+          DatabaseName: selectedDatabase.value,
+          AgentId: selectedUser.value,
+          UserName: selectedUser.label,
           Password: password
         })
       });
@@ -77,6 +152,45 @@ const Signup = () => {
     }
   };
 
+  const customSelectStyles = {
+    control: (provided, state) => ({
+      ...provided,
+      padding: '4px',
+      borderRadius: 'var(--radius-md)',
+      borderColor: state.isFocused ? 'var(--primary)' : 'var(--border-color)',
+      boxShadow: state.isFocused ? '0 0 0 3px rgba(37, 99, 235, 0.1)' : 'none',
+      backgroundColor: 'var(--bg-main)',
+      color: 'var(--text-primary)',
+      fontSize: '1rem',
+      transition: 'all 0.2s ease',
+    }),
+    singleValue: (provided) => ({
+      ...provided,
+      color: 'var(--text-primary)',
+    }),
+    input: (provided) => ({
+      ...provided,
+      color: 'var(--text-primary)',
+    }),
+    menu: (provided) => ({
+      ...provided,
+      backgroundColor: 'var(--bg-surface)',
+      border: '1px solid var(--border-color)',
+      zIndex: 10,
+    }),
+    option: (provided, state) => ({
+      ...provided,
+      backgroundColor: state.isFocused ? 'rgba(37, 99, 235, 0.1)' : 'var(--bg-surface)',
+      color: state.isFocused ? 'var(--primary)' : 'var(--text-primary)',
+      cursor: 'pointer',
+      padding: '10px 16px',
+    }),
+    placeholder: (provided) => ({
+      ...provided,
+      color: 'var(--text-muted)',
+    })
+  };
+
   return (
     <div className="login-container">
       {/* Branding Panel */}
@@ -85,7 +199,7 @@ const Signup = () => {
           {/* <div className="brand-logo-large">
             <span style={{ fontSize: '2.5rem', fontWeight: 900, color: '#fff' }}>S<span style={{color: '#22c55e'}}>C</span></span>
           </div> */}
-          <h1 className="branding-title">ARTA-300</h1>
+          <h1 className="branding-title">ARTAX-200</h1>
           <p className="branding-description">
             Your premium E-Invoicing Connector bridging Sage, and global compliance standards seamlessly.
           </p>
@@ -122,7 +236,7 @@ const Signup = () => {
       <div className="login-form-panel">
         <div className="login-form-wrapper">
           <div className="login-header">
-            <img src="/logo1.png" alt="ARTAX-300" className="login-logo" />
+            <img src="/logo1.png" alt="ARTAX" className="login-logo" />
 
             <h2 className="login-title">Create Account</h2>
             <p className="login-subtitle">Set up your credentials to begin</p>
@@ -139,18 +253,35 @@ const Signup = () => {
             )}
 
             <div className="form-group">
-              <label htmlFor="username">Choose Username</label>
-              <div className="input-with-icon">
-                <Lock size={18} className="input-icon" />
-                <input
-                  type="text"
-                  id="username"
-                  placeholder="Enter a username"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  required
-                />
+              <label htmlFor="database">Database</label>
+              <Select
+                id="database"
+                options={databases}
+                value={selectedDatabase}
+                onChange={setSelectedDatabase}
+                placeholder="Select database..."
+                styles={customSelectStyles}
+                isSearchable
+                isLoading={isFetchingDatabases}
+              />
+            </div>
+
+            <div className="form-group">
+              <div className="label-with-action">
+                <label htmlFor="username">Select Username</label>
+                <span className="reset-notice">Username not found, Reset required...</span>
               </div>
+              <Select
+                id="username"
+                options={users}
+                value={selectedUser}
+                onChange={setSelectedUser}
+                placeholder="Search username..."
+                styles={customSelectStyles}
+                isSearchable
+                isLoading={isFetchingUsers}
+                isDisabled={!selectedDatabase}
+              />
             </div>
 
             <div className="form-group">
@@ -198,7 +329,7 @@ const Signup = () => {
             <button
               type="submit"
               className={`login-btn ${isLoading ? 'loading' : ''}`}
-              disabled={isLoading}
+              disabled={isLoading || !selectedDatabase}
               style={{ marginTop: '16px' }}
             >
               {isLoading ? (

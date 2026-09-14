@@ -1,34 +1,6 @@
-const fs = require("fs");
-const path = require("path");
-
 const DEFAULT_SCHEMA_MAP = {
     tables: {},
     columns: {}
-};
-
-const parseJson = (raw, source) => {
-    if (!raw) return {};
-
-    try {
-        return JSON.parse(raw);
-    } catch (error) {
-        throw new Error(`Invalid database schema map JSON in ${source}: ${error.message}`);
-    }
-};
-
-const readSchemaMapFile = () => {
-    const configuredPath = process.env.DB_SCHEMA_MAP_FILE;
-    if (!configuredPath) return {};
-
-    const schemaPath = path.isAbsolute(configuredPath)
-        ? configuredPath
-        : path.join(__dirname, "..", configuredPath);
-
-    if (!fs.existsSync(schemaPath)) {
-        throw new Error(`DB_SCHEMA_MAP_FILE does not exist: ${schemaPath}`);
-    }
-
-    return parseJson(fs.readFileSync(schemaPath, "utf8"), schemaPath);
 };
 
 const normalizeMap = (value) => {
@@ -91,9 +63,7 @@ const getUnqualifiedIdentifier = (identifier) => {
 };
 
 const buildIdentifierMap = () => {
-    const fileMap = readSchemaMapFile();
-    const envMap = parseJson(process.env.DB_SCHEMA_MAP, "DB_SCHEMA_MAP");
-    const schemaMap = mergeSchemaMaps(fileMap, envMap);
+    const schemaMap = mergeSchemaMaps();
     const entries = [
         ...Object.entries(schemaMap.tables).map(([from, to]) => [from, to, "table"]),
         ...Object.entries(schemaMap.columns).map(([from, to]) => [from, to, "column"])

@@ -1,22 +1,49 @@
 const db = require("../db");
 const invoiceSyncRepository = require("../repositories/invoiceSyncRepository");
 
+const UPSERT_CONCURRENCY = 5;
 let isRunning = false;
 
-const normalizeAutoIndex = (value) => {
-    if (value === null || value === undefined || value === "") return null;
-    const autoIndex = Number(value);
-    return Number.isFinite(autoIndex) ? autoIndex : null;
+const runWithConcurrency = async (items, limit, worker) => {
+    let index = 0;
+    const workerCount = Math.min(limit, items.length);
+
+    const workers = Array.from({ length: workerCount }, async () => {
+        while (index < items.length) {
+            const currentIndex = index;
+            index += 1;
+            await worker(items[currentIndex]);
+        }
+    });
+
+    await Promise.all(workers);
 };
 
-const getDocumentKey = (document) => {
-    const queueId = normalizeAutoIndex(document?.QueueID);
-    if (queueId !== null) return `queue:${queueId}`;
+const normalizeAutoIndex = (value) => {
+    const autoIndex = Number(value);
+    return Number.isFinite(autoIndex) && autoIndex > 0 ? autoIndex : null;
+};
 
+const hasDocumentNumber = (value) =>
+    value !== null && value !== undefined && String(value).trim() !== "";
+
+const getDocumentKey = (document) => {
     const autoIndex = normalizeAutoIndex(document?.AutoIndex);
     if (autoIndex !== null) return `auto:${autoIndex}`;
 
-    return `inv:${document.InvNumber}::${document.DocType ?? ""}`;
+    return `inv:${String(document.InvNumber).trim()}::${document.DocType ?? ""}`;
+};
+
+const getDocumentMatchKeys = (document) => {
+    const keys = [];
+    const autoIndex = normalizeAutoIndex(document?.AutoIndex);
+
+    if (autoIndex !== null) keys.push(`auto:${autoIndex}`);
+    if (hasDocumentNumber(document?.InvNumber)) {
+        keys.push(`inv:${String(document.InvNumber).trim()}::${document.DocType ?? ""}`);
+    }
+
+    return keys;
 };
 
 const normalizeDocuments = (documents = [], defaultDocType = null) => {
@@ -24,22 +51,17 @@ const normalizeDocuments = (documents = [], defaultDocType = null) => {
     const normalized = [];
 
     documents.forEach((document) => {
-        const rawInvNumber = typeof document === "object" ? document.InvNumber : document;
-        const InvNumber = rawInvNumber === null || rawInvNumber === undefined
-            ? rawInvNumber
-            : String(rawInvNumber).trim();
-        const QueueID = typeof document === "object" ? normalizeAutoIndex(document.QueueID) : null;
+        const InvNumber = typeof document === "object" ? document.InvNumber : document;
         const AutoIndex = typeof document === "object" ? normalizeAutoIndex(document.AutoIndex) : null;
         const rawDocType = typeof document === "object" ? document.DocType : defaultDocType;
         const DocType = rawDocType === null || rawDocType === undefined || rawDocType === ""
             ? null
             : Number(rawDocType);
 
-        if (QueueID === null && AutoIndex === null && (InvNumber === null || InvNumber === undefined || InvNumber === "")) return;
+        if (AutoIndex === null && !hasDocumentNumber(InvNumber)) return;
 
         const normalizedDocument = {
-            QueueID,
-            InvNumber,
+            InvNumber: hasDocumentNumber(InvNumber) ? String(InvNumber).trim() : InvNumber,
             AutoIndex,
             DocType: Number.isFinite(DocType) ? DocType : null
         };
@@ -68,18 +90,23 @@ const syncInvoiceNumbers = async (documents = [], defaultDocType = null) => {
         db,
         sanitizedDocuments
     );
+    const uniqueRows = [
+        ...new Map(
+            rows.map((row) => [row.InvoiceLineIdentifier, row])
+        ).values()
+    ];
 
-    for (const row of rows) {
-        await invoiceSyncRepository.upsertInvoiceRow(db, row);
-    }
+    await runWithConcurrency(uniqueRows, UPSERT_CONCURRENCY, (row) =>
+        invoiceSyncRepository.upsertInvoiceRow(db, row)
+    );
 
     const fetchedDocuments = [
         ...new Map(
-            rows
+            uniqueRows
                 .filter((row) => row.InvoiceNumber)
                 .map((row) => [
-                    getDocumentKey({ QueueID: row.QueueID, AutoIndex: row.ReferenceNumber, InvNumber: row.InvoiceNumber, DocType: row.DocType }),
-                    { QueueID: row.QueueID, AutoIndex: row.ReferenceNumber, InvNumber: row.InvoiceNumber, DocType: row.DocType }
+                    getDocumentKey({ AutoIndex: row.ReferenceNumber, InvNumber: row.InvoiceNumber, DocType: row.DocType }),
+                    { AutoIndex: row.ReferenceNumber, InvNumber: row.InvoiceNumber, DocType: row.DocType }
                 ])
         ).values()
     ];
@@ -123,15 +150,13 @@ const syncInvoices = async () => {
 
         const syncResult = await syncInvoiceNumbers(queueData);
         const fetchedDocumentKeys = new Set(
-            (syncResult.fetchedDocuments || []).map(getDocumentKey)
+            (syncResult.fetchedDocuments || []).flatMap(getDocumentMatchKeys)
         );
+        const hasFetchedDocument = (queueRow) =>
+            getDocumentMatchKeys(queueRow).some((key) => fetchedDocumentKeys.has(key));
 
-        const matchedQueueRows = queueData.filter((queueRow) =>
-            fetchedDocumentKeys.has(getDocumentKey(queueRow))
-        );
-        const unmatchedQueueRows = queueData.filter(
-            (queueRow) => !fetchedDocumentKeys.has(getDocumentKey(queueRow))
-        );
+        const matchedQueueRows = queueData.filter(hasFetchedDocument);
+        const unmatchedQueueRows = queueData.filter((queueRow) => !hasFetchedDocument(queueRow));
 
         await db.withTransaction(async (tx) => {
                 await invoiceSyncRepository.markQueueInvoiced(tx, matchedQueueRows);
@@ -154,7 +179,7 @@ const syncInvoices = async () => {
     }
 };
 
-const syncSelectedInvoices = async (invNumbers = []) => {
+const syncSelectedInvoices = async (invNumbers = [], docType = null) => {
     if (isRunning) {
         throw new Error("Sage Transaction Sync is already running");
     }
@@ -162,7 +187,13 @@ const syncSelectedInvoices = async (invNumbers = []) => {
     isRunning = true;
 
     try {
-        return await syncInvoiceNumbers(invNumbers);
+        const result = await syncInvoiceNumbers(invNumbers, docType);
+
+        if (result.processed === 0) {
+            throw new Error("The selected invoice was not found in Sage or has no invoice lines to synchronize");
+        }
+
+        return result;
     } finally {
         isRunning = false;
     }

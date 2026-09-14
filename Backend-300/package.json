@@ -2,12 +2,13 @@
   "name": "einvoice",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "app.js",
+  "bin": "app.js",
   "scripts": {
     "start": "node app.js",
-    "build": "pkg app.js --out-path ../dist",
-    "build:win": "pkg app.js --targets node18-win-x64 --out-path ../dist",
-    "build:all": "pkg app.js --targets node18-win-x64,node18-linux-x64,node18-macos-x64 --out-path ../dist",
+    "build": "npm run build:win",
+    "build:win": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-win.ps1",
+    "build:all": "npm run build:win",
     "db:ping": "node scripts/dbPing.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
@@ -28,8 +29,10 @@
       "utils/**/*.js"
     ],
     "assets": [
+      ".env",
       "config/**/*",
-      ".env*"
+      "Artax_ui/**/*",
+      "node_modules/bcrypt/prebuilds/win32-x64/bcrypt.node"
     ],
     "outputPath": "../dist"
   },
@@ -41,10 +44,11 @@
     "jsonwebtoken": "^9.0.3",
     "mssql": "^12.2.1",
     "node-cron": "^4.2.1",
-    "uuid": "^14.0.0",
+    "nodemailer": "^6.10.1",
     "xmlbuilder2": "^4.0.3"
   },
   "devDependencies": {
-    "pkg": "^5.8.1"
+    "pkg": "^5.8.1",
+    "rcedit": "^4.0.1"
   }
 }

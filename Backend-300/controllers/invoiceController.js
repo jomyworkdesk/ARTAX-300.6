@@ -2,6 +2,7 @@ const invoiceService = require("../services/invoiceService");
 const taxillaService = require("../services/taxillaService");
 const invoiceSendService = require("../services/invoiceSendService");
 const { syncInvoices, syncSelectedInvoices } = require("../services/invoiceSyncService");
+const configureService = require("../services/configureService");
 
 const getInvoicesXml = async (req, res) => {
     try {
@@ -11,7 +12,7 @@ const getInvoicesXml = async (req, res) => {
         return res.send(xml);
     } catch (error) {
         console.error(error);
-        return res.status(500).send(error.message);
+        return res.status(error.name === "InvoiceXmlValidationError" ? 400 : 500).send(error.message);
     }
 };
 
@@ -33,7 +34,7 @@ const getSelectedInvoicesXml = async (req, res) => {
         res.set("Content-Disposition", 'attachment; filename="selected-invoices.xml"');
         return res.send(xml);
     } catch (error) {
-        return res.status(500).send(error.message);
+        return res.status(error.name === "InvoiceXmlValidationError" ? 400 : 500).send(error.message);
     }
 };
 
@@ -48,7 +49,7 @@ const getSingleInvoiceXml = async (req, res) => {
         );
         return res.send(xml);
     } catch (error) {
-        return res.status(500).send(error.message);
+        return res.status(error.name === "InvoiceXmlValidationError" ? 400 : 500).send(error.message);
     }
 };
 
@@ -65,6 +66,8 @@ const sendSelectedInvoices = async (req, res) => {
             });
         }
 
+        await configureService.ensureCanSend();
+
         const result = await invoiceSendService.sendInvoicesSequentially({
             invoiceNumbers,
             createdBy: taxillaService.getCreatedBy(req.session, req.user)
@@ -80,7 +83,8 @@ const sendSelectedInvoices = async (req, res) => {
                 : `${result.sentCount} invoice(s) sent, ${result.failedCount} failed`
         });
     } catch (error) {
-        return res.status(500).json({
+        const statusCode = error.statusCode || (error.name === "InvoiceXmlValidationError" ? 400 : 500);
+        return res.status(statusCode).json({
             success: false,
             message: error.message || "Failed to send invoice XML"
         });
@@ -90,6 +94,8 @@ const sendSelectedInvoices = async (req, res) => {
 const sendSingleInvoice = async (req, res) => {
     try {
         const invoiceNumber = req.params.invNumber;
+        await configureService.ensureCanSend();
+
         const result = await invoiceSendService.sendInvoice({
             invoiceNumber,
             createdBy: taxillaService.getCreatedBy(req.session, req.user),
@@ -102,7 +108,7 @@ const sendSingleInvoice = async (req, res) => {
                 `Invoice ${invoiceNumber} sent to Taxilla successfully`
         });
     } catch (error) {
-        return res.status(500).json({
+        return res.status(error.statusCode || 500).json({
             success: false,
             message: error.message || "Failed to send invoice XML"
         });
@@ -146,9 +152,30 @@ const getFailedInvoiceErrors = async (req, res) => {
     }
 };
 
+const getArtaxInvoiceErrors = async (req, res) => {
+    try {
+        const invoices = await invoiceService.getArtaxInvoiceErrors(
+            req.query.fromDate,
+            req.query.toDate
+        );
+        return res.json(invoices);
+    } catch (error) {
+        return res.status(500).send(error.message);
+    }
+};
+
 const getInvoiceResponseLogs = async (req, res) => {
     try {
         const logs = await invoiceService.getInvoiceResponseLogs(req.params.invNumber);
+        return res.json(logs);
+    } catch (error) {
+        return res.status(500).send(error.message);
+    }
+};
+
+const getArtaxErrorsResponse = async (req, res) => {
+    try {
+        const logs = await invoiceService.getArtaxErrorsResponse(req.params.invNumber);
         return res.json(logs);
     } catch (error) {
         return res.status(500).send(error.message);
@@ -166,6 +193,108 @@ const getInvoiceDetails = async (req, res) => {
     }
 };
 
+const getInvoiceOutDocument = async (req, res) => {
+    try {
+        const outDocument = await invoiceService.getInvoiceOutDocument(
+            req.params.invNumber
+        );
+        return res.json(outDocument || {});
+    } catch (error) {
+        return res.status(error.statusCode || 500).json({
+            success: false,
+            message: error.message || "Failed to load invoice supporting document"
+        });
+    }
+};
+
+const getInvoiceOutDocumentAttachment = async (req, res) => {
+    try {
+        const attachment = await invoiceService.getInvoiceOutDocumentAttachment(
+            req.params.invNumber
+        );
+
+        if (!attachment) {
+            return res.status(404).json({
+                success: false,
+                message: "Attached document was not found"
+            });
+        }
+
+        const safeFilename = String(attachment.filename || "attachment")
+            .replace(/[\r\n"]/g, "");
+        const disposition = req.query?.disposition === "attachment"
+            ? "attachment"
+            : "inline";
+
+        res.set("Content-Type", attachment.mimeCode || "application/octet-stream");
+        res.set("Content-Disposition", `${disposition}; filename="${safeFilename}"`);
+        return res.send(attachment.content);
+    } catch (error) {
+        return res.status(error.statusCode || 500).json({
+            success: false,
+            message: error.message || "Failed to load invoice attachment"
+        });
+    }
+};
+
+const getInvoiceOutDocumentOptions = async (req, res) => {
+    try {
+        const options = await invoiceService.getInvoiceOutDocumentOptions();
+        return res.json({
+            success: true,
+            data: options
+        });
+    } catch (error) {
+        return res.status(error.statusCode || 500).json({
+            success: false,
+            message: error.message || "Failed to load invoice supporting document options"
+        });
+    }
+};
+
+const saveInvoiceOutDocument = async (req, res) => {
+    try {
+        const outDocument = await invoiceService.saveInvoiceOutDocument(
+            req.params.invNumber,
+            req.body || {}
+        );
+
+        return res.json({
+            success: true,
+            message: "Supporting document saved successfully",
+            data: outDocument
+        });
+    } catch (error) {
+        return res.status(error.statusCode || 500).json({
+            success: false,
+            message: error.message || "Failed to save invoice supporting document"
+        });
+    }
+};
+
+const getOutboundTransactions = async (req, res) => {
+    try {
+        const transactions = await invoiceService.getOutboundTransactions(
+            req.params.instanceIdentifier
+        );
+        return res.json(transactions);
+    } catch (error) {
+        return res.status(500).json({ message: error.message });
+    }
+};
+
+const getOutboundTransactionXml = async (req, res) => {
+    try {
+        const xml = await invoiceService.getOutboundTransactionXml(
+            req.params.transactionId,
+            taxillaService.getCreatedBy(req.session, req.user)
+        );
+        return res.json({ xml });
+    } catch (error) {
+        return res.status(500).json({ message: error.message });
+    }
+};
+
 const updateInvoices = async (req, res) => {
     try {
         const invoiceNumbers = Array.isArray(req.body?.invoiceNumbers)
@@ -179,19 +308,12 @@ const updateInvoices = async (req, res) => {
             });
         }
 
-        const result = await syncSelectedInvoices(invoiceNumbers);
-
-        if (result.processed === 0) {
-            return res.status(404).json({
-                success: false,
-                message: "No matching Sage invoices were found",
-                ...result
-            });
-        }
+        const docType = req.body?.docType ?? req.query?.docType ?? null;
+        const result = await syncSelectedInvoices(invoiceNumbers, docType);
 
         return res.json({
             success: true,
-            message: "Selected documents synced successfully",
+            message: `${result.processed} selected document(s) synced successfully`,
             ...result
         });
     } catch (error) {
@@ -230,8 +352,16 @@ module.exports = {
     getDashboard,
     getInvoices,
     getFailedInvoiceErrors,
+    getArtaxInvoiceErrors,
     getInvoiceResponseLogs,
+    getArtaxErrorsResponse,
     getInvoiceDetails,
+    getInvoiceOutDocument,
+    getInvoiceOutDocumentAttachment,
+    getInvoiceOutDocumentOptions,
+    saveInvoiceOutDocument,
+    getOutboundTransactions,
+    getOutboundTransactionXml,
     updateInvoices,
     syncTransactions
 };

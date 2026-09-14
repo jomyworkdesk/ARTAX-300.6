@@ -1,8 +1,35 @@
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
-const { v4: uuidv4 } = require("uuid");
+const { randomUUID } = require("crypto");
 const authRepository = require("../repositories/authRepository");
 const appConfig = require("../config/appConfig");
+const portal = require("./portal");
+
+const selectedDatabaseErrorMessage = "Selected database not found or cannot be accessed";
+const ARTAX_PORTAL_DATABASE_NAME = "Artax_Portal";
+
+const isArtaxPortalDatabase = (databaseName) =>
+    String(databaseName || "").trim().toLowerCase() === ARTAX_PORTAL_DATABASE_NAME.toLowerCase();
+
+const isSelectedDatabaseConnectionError = (error) => {
+    const message = [
+        error?.message,
+        error?.originalError?.message,
+        error?.precedingErrors?.map((item) => item?.message).join(" ")
+    ].filter(Boolean).join(" ").toLowerCase();
+
+    return error?.code === "ELOGIN" ||
+        message.includes("cannot open database") ||
+        message.includes("login failed for user");
+};
+
+const selectedDatabaseErrorResponse = () => ({
+    status: 400,
+    body: {
+        success: false,
+        message: selectedDatabaseErrorMessage
+    }
+});
 
 const backgroundInsertLoginLog = (data) => {
     authRepository.insertLoginLog(data).catch((err) => {
@@ -23,11 +50,141 @@ const getTokenExpirySecondsUntilMidnight = () => {
     return Math.floor((midnight.getTime() - now.getTime()) / 1000);
 };
 
+const getPortalUserDisplayName = (portalResponseData) => {
+    const responseData = portalResponseData && typeof portalResponseData === "object"
+        ? portalResponseData
+        : {};
+    const userData = responseData.data && typeof responseData.data === "object"
+        ? responseData.data
+        : {};
+
+    return String(userData.name || userData.Name || responseData.name || responseData.Name || "").trim();
+};
+
+const loginArtaxPortal = async ({ UserName, Password }) => {
+    const clientCode = String(await authRepository.getClientRefCode() || "").trim();
+
+    if (!clientCode) {
+        return {
+            status: 400,
+            body: {
+                success: false,
+                message: "Client code is not configured"
+            }
+        };
+    }
+
+    const portalResponse = await portal.validateClientUser({
+        clientcode: clientCode,
+        username: UserName,
+        password: Password
+    });
+
+    if (!portalResponse.success) {
+        const portalStatus = Number(portalResponse.statusCode || 0);
+        return {
+            status: portalStatus >= 500 ? 502 : 401,
+            body: {
+                success: false,
+                message: portalResponse.message || "Invalid Artax Portal username or password"
+            }
+        };
+    }
+
+    const displayName = getPortalUserDisplayName(portalResponse.data) || UserName;
+    const SessionId = randomUUID();
+    const token = jwt.sign(
+        {
+            UserName,
+            Name: displayName,
+            ClientCode: clientCode,
+            SessionId,
+            DatabaseName: ARTAX_PORTAL_DATABASE_NAME,
+            LoginType: "ArtaxPortal"
+        },
+        appConfig.jwtSecret,
+        { expiresIn: getTokenExpirySecondsUntilMidnight() }
+    );
+
+    return {
+        status: 200,
+        body: {
+            success: true,
+            message: portalResponse.message || "Artax Portal login successful",
+            data: {
+                UserName,
+                Name: displayName,
+                ClientCode: clientCode,
+                DatabaseName: ARTAX_PORTAL_DATABASE_NAME,
+                LoginType: "ArtaxPortal",
+                token,
+                SessionId
+            }
+        }
+    };
+};
+
+/**
+ * Get available SQL Server databases
+ */
+const getDatabases = async () => {
+    const clientCode = String(await authRepository.getClientRefCode() || "").trim();
+
+    if (!clientCode) {
+        return {
+            success: false,
+            message: "Client code is not configured",
+            count: 0,
+            data: []
+        };
+    }
+
+    const portalResponse = await portal.getLoginClientDb({
+        ClientCode: clientCode
+    });
+
+    if (!portalResponse.success) {
+        return {
+            success: false,
+            message: portalResponse.message || "Failed to fetch databases",
+            count: 0,
+            data: []
+        };
+    }
+
+    const databases = (portalResponse.data || [])
+        .map((database) => database.DatabaseName)
+        .filter(Boolean);
+
+    return {
+        success: true,
+        message: portalResponse.message || "Client database fetched successfully",
+        count: databases.length,
+        data: databases.map((name) => ({ name, DatabaseName: name }))
+    };
+};
+
 /**
  * Get all active agents without web login (for signup)
  */
-const getAgents = async () => {
-    const agents = await authRepository.getActiveAgentsWithoutWebLogin();
+const getAgents = async (DatabaseName) => {
+    let agents;
+
+    try {
+        agents = await authRepository.getActiveAgentsWithoutWebLogin(DatabaseName);
+    } catch (error) {
+        if (isSelectedDatabaseConnectionError(error)) {
+            return {
+                success: false,
+                message: selectedDatabaseErrorMessage,
+                count: 0,
+                data: []
+            };
+        }
+
+        throw error;
+    }
+
     return {
         success: true,
         count: agents.length,
@@ -38,46 +195,32 @@ const getAgents = async () => {
 /**
  * Create a new web login (signup)
  */
-const signup = async ({ AgentId, UserName, Password }) => {
-    if (!UserName || !Password) {
+const signup = async ({ AgentId, UserName, Password, DatabaseName }) => {
+    if (!AgentId || !UserName || !Password || !DatabaseName) {
         return {
             status: 400,
             body: {
                 success: false,
-                message: "UserName and Password are required"
+                message: "DatabaseName, AgentId, UserName and Password are required"
             }
         };
     }
 
-    if (AgentId !== undefined && typeof AgentId !== "number") {
-        return {
-            status: 400,
-            body: {
-                success: false,
-                message: "AgentId must be a number when provided"
-            }
-        };
+    let duplicate;
+
+    try {
+        duplicate = await authRepository.findWebLoginByAgentIdOrUserName({
+            AgentId,
+            UserName,
+            DatabaseName
+        });
+    } catch (error) {
+        if (isSelectedDatabaseConnectionError(error)) {
+            return selectedDatabaseErrorResponse();
+        }
+
+        throw error;
     }
-
-    const existingUser = await authRepository.findActiveWebLoginByUserName(UserName);
-    if (existingUser) {
-        return {
-            status: 409,
-            body: {
-                success: false,
-                message: "UserName already exists"
-            }
-        };
-    }
-
-    const effectiveAgentId = typeof AgentId === "number"
-        ? AgentId
-        : await authRepository.getNextWebLoginAgentId();
-
-    const duplicate = await authRepository.findWebLoginByAgentIdOrUserName({
-        AgentId: effectiveAgentId,
-        UserName
-    });
 
     if (duplicate) {
         return {
@@ -90,11 +233,22 @@ const signup = async ({ AgentId, UserName, Password }) => {
     }
 
     const hashedPassword = await bcrypt.hash(Password, 10);
-    const created = await authRepository.createWebLogin({
-        AgentId: effectiveAgentId,
-        UserName,
-        hashedPassword
-    });
+    let created;
+
+    try {
+        created = await authRepository.createWebLogin({
+            AgentId,
+            UserName,
+            hashedPassword,
+            DatabaseName
+        });
+    } catch (error) {
+        if (isSelectedDatabaseConnectionError(error)) {
+            return selectedDatabaseErrorResponse();
+        }
+
+        throw error;
+    }
 
     return {
         status: 201,
@@ -103,8 +257,9 @@ const signup = async ({ AgentId, UserName, Password }) => {
             message: "Signup created successfully",
             data: {
                 AutoIndex: created?.AutoIndex || null,
-                AgentId: effectiveAgentId,
+                AgentId,
                 UserName,
+                DatabaseName,
                 IsActive: true
             }
         }
@@ -122,19 +277,34 @@ const login = async ({
     Country,
     City,
     Latitude,
-    Longitude
+    Longitude,
+    DatabaseName
 }) => {
-    if (!UserName || !Password) {
+    if (!UserName || !Password || !DatabaseName) {
         return {
             status: 400,
             body: {
                 success: false,
-                message: "UserName and Password are required"
+                message: "DatabaseName, UserName and Password are required"
             }
         };
     }
 
-    const user = await authRepository.findActiveWebLoginByUserName(UserName);
+    if (isArtaxPortalDatabase(DatabaseName)) {
+        return loginArtaxPortal({ UserName, Password });
+    }
+
+    let user;
+
+    try {
+        user = await authRepository.findActiveWebLoginByUserName(UserName, DatabaseName);
+    } catch (error) {
+        if (isSelectedDatabaseConnectionError(error)) {
+            return selectedDatabaseErrorResponse();
+        }
+
+        throw error;
+    }
 
     if (!user) {
         backgroundInsertLoginLog({
@@ -146,7 +316,8 @@ const login = async ({
             Country,
             City,
             Latitude,
-            Longitude
+            Longitude,
+            DatabaseName
         });
         return {
             status: 401,
@@ -168,7 +339,8 @@ const login = async ({
             Country,
             City,
             Latitude,
-            Longitude
+            Longitude,
+            DatabaseName
         });
         return {
             status: 401,
@@ -179,9 +351,9 @@ const login = async ({
         };
     }
 
-    const SessionId = uuidv4();
+    const SessionId = randomUUID();
     const token = jwt.sign(
-        { AgentId: user.AgentId, UserName: user.UserName, SessionId },
+        { AgentId: user.AgentId, UserName: user.UserName, RoleId: user.RoleId, SessionId, DatabaseName },
         appConfig.jwtSecret,
         { expiresIn: getTokenExpirySecondsUntilMidnight() }
     );
@@ -196,7 +368,8 @@ const login = async ({
         Country,
         City,
         Latitude,
-        Longitude
+        Longitude,
+        DatabaseName
     });
 
     return {
@@ -207,6 +380,8 @@ const login = async ({
             data: {
                 AgentId: user.AgentId,
                 UserName: user.UserName,
+                RoleId: user.RoleId,
+                DatabaseName,
                 IsActive: user.IsActive,
                 token,
                 SessionId
@@ -306,7 +481,7 @@ const insertLoginLog = async (payload) => {
 /**
  * Update logout time for a login log
  */
-const logout = async ({ LogID, SessionId, AgentId }) => {
+const logout = async ({ LogID, SessionId, AgentId, DatabaseName }) => {
     if (!LogID && !SessionId) {
         return {
             status: 400,
@@ -320,7 +495,8 @@ const logout = async ({ LogID, SessionId, AgentId }) => {
     const updatedRows = await authRepository.updateLogoutTime({
         LogID,
         SessionId,
-        AgentId
+        AgentId,
+        DatabaseName
     });
 
     if (updatedRows === 0) {
@@ -342,12 +518,37 @@ const logout = async ({ LogID, SessionId, AgentId }) => {
     };
 };
 
+const getAccessiblePages = async ({ RoleId, DatabaseName }) => {
+    if (!RoleId || !DatabaseName) {
+        return {
+            status: 200,
+            body: {
+                success: true,
+                count: 0,
+                data: []
+            }
+        };
+    }
+
+    const pages = await authRepository.getPagesByRoleId({ RoleId, DatabaseName });
+    return {
+        status: 200,
+        body: {
+            success: true,
+            count: pages.length,
+            data: pages
+        }
+    };
+};
+
 module.exports = {
+    getDatabases,
     getAgents,
     signup,
     login,
     validateResetDetails,
     resetPassword,
     insertLoginLog,
-    logout
+    logout,
+    getAccessiblePages
 };

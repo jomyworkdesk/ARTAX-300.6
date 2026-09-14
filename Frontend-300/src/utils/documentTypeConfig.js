@@ -16,7 +16,7 @@ const INVOICE_CONFIG = withDetailsUrl({
   detailsPath: 'invoice-details',
   sendPath: 'invoices/send',
   xmlFilenamePrefix: 'invoice',
-  numberColumnLabel: 'Invoice Number'
+  numberColumnLabel: 'Invoice No'
 });
 
 const CREDIT_NOTE_CONFIG = withDetailsUrl({
@@ -30,7 +30,7 @@ const CREDIT_NOTE_CONFIG = withDetailsUrl({
   detailsPath: 'details',
   sendPath: 'send/selected',
   xmlFilenamePrefix: 'credit-note',
-  numberColumnLabel: 'Credit Note Number'
+  numberColumnLabel: 'Credit Note No'
 });
 
 const PURCHASE_CONFIG = withDetailsUrl({
@@ -44,7 +44,7 @@ const PURCHASE_CONFIG = withDetailsUrl({
   detailsPath: 'details',
   sendPath: 'send/selected',
   xmlFilenamePrefix: 'purchase',
-  numberColumnLabel: 'Purchase Number',
+  numberColumnLabel: 'Purchase No',
   purchaseInvoiceTypeCode: '380'
 });
 
@@ -59,7 +59,7 @@ const AP_CREDIT_NOTE_CONFIG = withDetailsUrl({
   detailsPath: 'details',
   sendPath: 'send/selected',
   xmlFilenamePrefix: 'ap-credit-note',
-  numberColumnLabel: 'Return Number',
+  numberColumnLabel: 'Return No',
   purchaseInvoiceTypeCode: '381'
 });
 

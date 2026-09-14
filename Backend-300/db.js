@@ -1,10 +1,10 @@
 const sql = require("mssql");
+const { AsyncLocalStorage } = require("async_hooks");
+const { rewriteSql } = require("./config/databaseSchema");
 
-const toBoolean = (value, defaultValue = false) => {
-    if (value === undefined || value === null || value === "") {
-        return defaultValue;
-    }
+const databaseContextStorage = new AsyncLocalStorage();
 
+const toBoolean = (value) => {
     if (typeof value === "boolean") {
         return value;
     }
@@ -12,93 +12,64 @@ const toBoolean = (value, defaultValue = false) => {
     return String(value).toLowerCase() === "true";
 };
 
-const stripBraces = (value) => {
-    if (typeof value !== "string") return value;
-    if (value.startsWith("{") && value.endsWith("}")) {
-        return value.slice(1, -1);
-    }
-    return value;
-};
-
-const parseDatabaseUrl = (databaseUrl) => {
-    if (!databaseUrl) return null;
-
-    const normalized = databaseUrl.replace(/^sqlserver:\/\//i, "");
-    const [serverPart, ...segments] = normalized.split(";");
-    const [server, portText] = serverPart.split(":");
-    const values = {};
-
-    for (const segment of segments) {
-        const separatorIndex = segment.indexOf("=");
-        if (separatorIndex === -1) continue;
-
-        const key = segment.slice(0, separatorIndex).trim().toLowerCase();
-        const value = segment.slice(separatorIndex + 1).trim();
-        values[key] = stripBraces(value);
-    }
-
+const getConfig = () => {
     return {
-        user: values.user,
-        password: values.password,
-        server,
-        port: portText ? Number(portText) : 1433,
-        database: values.database,
+        user: process.env.DB_USER,
+        password: process.env.DB_PASSWORD,
+        server: process.env.DB_SERVER,
+        port: Number(process.env.DB_PORT),
+        database: process.env.DB_NAME,
         options: {
-            encrypt: toBoolean(values.encrypt, true),
-            trustServerCertificate: toBoolean(
-                values.trustservercertificate,
-                true
-            )
+            encrypt: toBoolean(process.env.DB_ENCRYPT),
+            trustServerCertificate: toBoolean(process.env.DB_TRUST_CERT)
         }
     };
 };
 
-const getConfig = () => {
-    if (
-        process.env.DB_USER &&
-        process.env.DB_PASSWORD &&
-        process.env.DB_SERVER &&
-        process.env.DB_NAME
-    ) {
-        return {
-            user: process.env.DB_USER,
-            password: process.env.DB_PASSWORD,
-            server: process.env.DB_SERVER,
-            port: Number(process.env.DB_PORT) || 1433,
-            database: process.env.DB_NAME,
-            options: {
-                encrypt: toBoolean(process.env.DB_ENCRYPT, true),
-                trustServerCertificate: toBoolean(
-                    process.env.DB_TRUST_CERT,
-                    true
-                )
-            }
-        };
-    }
-
-    return parseDatabaseUrl(process.env.DATABASE_URL);
-};
-
 const dbConfig = {
-    ...(getConfig() || {}),
+    ...getConfig(),
     pool: {
-        max: Number(process.env.DB_POOL_MAX) || 10,
-        min: Number(process.env.DB_POOL_MIN) || 0,
-        idleTimeoutMillis: Number(process.env.DB_POOL_IDLE_MS) || 30000
+        max: Number(process.env.DB_POOL_MAX),
+        min: Number(process.env.DB_POOL_MIN),
+        idleTimeoutMillis: Number(process.env.DB_POOL_IDLE_MS)
     },
-    requestTimeout: Number(process.env.DB_REQUEST_TIMEOUT) || 30000,
-    connectionTimeout: Number(process.env.DB_CONNECTION_TIMEOUT) || 30000
+    requestTimeout: Number(process.env.DB_REQUEST_TIMEOUT),
+    connectionTimeout: Number(process.env.DB_CONNECTION_TIMEOUT)
 };
 
 let poolPromise;
+const databasePoolPromises = new Map();
 
-const getPool = async () => {
-    if (!poolPromise) {
-        const pool = new sql.ConnectionPool(dbConfig);
-        poolPromise = pool.connect();
+const normalizeDatabaseName = (databaseName) => {
+    const selectedDatabase = String(databaseName || "").trim();
+    return selectedDatabase || null;
+};
+
+const getContextDatabaseName = () =>
+    databaseContextStorage.getStore()?.databaseName || null;
+
+const getPool = async (databaseName, options = {}) => {
+    const selectedDatabase = normalizeDatabaseName(databaseName) ||
+        (options.ignoreContext ? null : getContextDatabaseName());
+
+    if (!selectedDatabase || selectedDatabase === dbConfig.database) {
+        if (!poolPromise) {
+            const pool = new sql.ConnectionPool(dbConfig);
+            poolPromise = pool.connect();
+        }
+
+        return poolPromise;
     }
 
-    return poolPromise;
+    if (!databasePoolPromises.has(selectedDatabase)) {
+        const pool = new sql.ConnectionPool({
+            ...dbConfig,
+            database: selectedDatabase
+        });
+        databasePoolPromises.set(selectedDatabase, pool.connect());
+    }
+
+    return databasePoolPromises.get(selectedDatabase);
 };
 
 const bindRequestValues = (request, values) => {
@@ -139,7 +110,7 @@ const createClient = (requestFactory) => ({
     async query(strings, ...values) {
         const request = requestFactory();
         bindRequestValues(request, values);
-        const statement = buildParameterizedStatement(strings, values);
+        const statement = rewriteSql(buildParameterizedStatement(strings, values));
         const result = await request.query(statement);
         return extractRecordset(result);
     },
@@ -147,7 +118,7 @@ const createClient = (requestFactory) => ({
     async execute(strings, ...values) {
         const request = requestFactory();
         bindRequestValues(request, values);
-        const statement = buildParameterizedStatement(strings, values);
+        const statement = rewriteSql(buildParameterizedStatement(strings, values));
         const result = await request.query(statement);
         return Array.isArray(result.rowsAffected)
             ? result.rowsAffected.reduce((sum, count) => sum + count, 0)
@@ -156,13 +127,13 @@ const createClient = (requestFactory) => ({
 
     async queryUnsafe(statement) {
         const request = requestFactory();
-        const result = await request.query(statement);
+        const result = await request.query(rewriteSql(statement));
         return extractRecordset(result);
     },
 
     async executeUnsafe(statement) {
         const request = requestFactory();
-        const result = await request.query(statement);
+        const result = await request.query(rewriteSql(statement));
         return Array.isArray(result.rowsAffected)
             ? result.rowsAffected.reduce((sum, count) => sum + count, 0)
             : 0;
@@ -171,7 +142,7 @@ const createClient = (requestFactory) => ({
     async executeStatement(statement, values = []) {
         const request = requestFactory();
         bindRequestValues(request, values);
-        const result = await request.query(statement);
+        const result = await request.query(rewriteSql(statement));
         return Array.isArray(result.rowsAffected)
             ? result.rowsAffected.reduce((sum, count) => sum + count, 0)
             : 0;
@@ -180,7 +151,7 @@ const createClient = (requestFactory) => ({
     async queryStatement(statement, values = []) {
         const request = requestFactory();
         bindRequestValues(request, values);
-        const result = await request.query(statement);
+        const result = await request.query(rewriteSql(statement));
         return extractRecordset(result);
     }
 });
@@ -190,15 +161,24 @@ const rootClient = createClient(() => {
 });
 
 rootClient.connect = async () => {
-    const pool = await getPool();
+    const pool = await getPool(null, { ignoreContext: true });
     return pool;
 };
 
 rootClient.close = async () => {
-    if (!poolPromise) return;
-    const pool = await poolPromise;
-    await pool.close();
-    poolPromise = null;
+    const closePromises = [];
+
+    if (poolPromise) {
+        closePromises.push(poolPromise.then((pool) => pool.close()));
+        poolPromise = null;
+    }
+
+    databasePoolPromises.forEach((databasePoolPromise) => {
+        closePromises.push(databasePoolPromise.then((pool) => pool.close()));
+    });
+    databasePoolPromises.clear();
+
+    await Promise.all(closePromises);
 };
 
 rootClient.query = async (strings, ...values) => {
@@ -243,17 +223,88 @@ rootClient.withTransaction = async (callback) => {
         await transaction.commit();
         return result;
     } catch (error) {
-        // A SQL error can abort and roll back the transaction automatically.
-        // Do not mask that original error by attempting a second rollback (EABORT).
-        if (!transaction._aborted) {
-            try {
-                await transaction.rollback();
-            } catch (rollbackError) {
-                if (rollbackError?.code !== "EABORT") throw rollbackError;
-            }
-        }
+        await transaction.rollback();
         throw error;
     }
+};
+
+rootClient.forDatabase = (databaseName) => {
+    const selectedDatabase = normalizeDatabaseName(databaseName);
+
+    if (!selectedDatabase) {
+        throw new Error("Database name is required");
+    }
+
+    return {
+        async query(strings, ...values) {
+            const pool = await getPool(selectedDatabase);
+            return createClient(() => pool.request()).query(strings, ...values);
+        },
+
+        async execute(strings, ...values) {
+            const pool = await getPool(selectedDatabase);
+            return createClient(() => pool.request()).execute(strings, ...values);
+        },
+
+        async queryUnsafe(statement) {
+            const pool = await getPool(selectedDatabase);
+            return createClient(() => pool.request()).queryUnsafe(statement);
+        },
+
+        async executeUnsafe(statement) {
+            const pool = await getPool(selectedDatabase);
+            return createClient(() => pool.request()).executeUnsafe(statement);
+        },
+
+        async executeStatement(statement, values = []) {
+            const pool = await getPool(selectedDatabase);
+            return createClient(() => pool.request()).executeStatement(statement, values);
+        },
+
+        async queryStatement(statement, values = []) {
+            const pool = await getPool(selectedDatabase);
+            return createClient(() => pool.request()).queryStatement(statement, values);
+        },
+
+        async withTransaction(callback) {
+            const pool = await getPool(selectedDatabase);
+            const transaction = new sql.Transaction(pool);
+
+            await transaction.begin();
+
+            try {
+                const txClient = createClient(() => new sql.Request(transaction));
+                const result = await callback(txClient);
+                await transaction.commit();
+                return result;
+            } catch (error) {
+                await transaction.rollback();
+                throw error;
+            }
+        }
+    };
+};
+
+rootClient.runWithDatabase = (databaseName, callback) => {
+    const selectedDatabase = normalizeDatabaseName(databaseName);
+
+    if (!selectedDatabase) {
+        return callback();
+    }
+
+    return databaseContextStorage.run({ databaseName: selectedDatabase }, callback);
+};
+
+rootClient.getCurrentDatabaseName = () => getContextDatabaseName() || dbConfig.database;
+
+rootClient.getDatabaseNames = async () => {
+    const result = await rootClient.query`
+        SELECT [name]
+        FROM sys.databases
+        WHERE [state] = 0
+        ORDER BY [name]
+    `;
+    return result.map((row) => row.name);
 };
 
 module.exports = rootClient;

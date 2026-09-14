@@ -58,7 +58,7 @@ const buildInvoiceLine = (line, h) => {
     const effectiveLine = txnHandling.isMarginScheme
         ? {
             ...line,
-            invoice_line_note: fallback(line.invoice_line_note, "Margin scheme goods"),
+            invoice_line_note: fallback(line.invoice_line_note),
             item_vat_cat_code: defaultTaxCategory,
             item_vat_rate: "5",
             vat_line_amt_aed: "0"
@@ -183,15 +183,15 @@ const buildInvoiceDocument = ({ header: h, lines }) => {
                 "@xmlns:cac": CAC_NS,
                 "@xmlns:cbc": CBC_NS,
                 "@xmlns:doc": INVOICE_NS,
-                "cbc:CustomizationID": text(fallback(effectiveHeader.spec_identifier, isPurchase ? "urn:peppol:pint:selfbilling-1@ae-1" : "urn:peppol:pint:billing-1@ae-1")),
-                "cbc:ProfileID": text(fallback(effectiveHeader.business_process_type, isPurchase ? "urn:peppol:bis:selfbilling" : "urn:peppol:bis:billing")),
-                "cbc:ProfileExecutionID": text(fallback(txnTypeCode, "00000000")),
+                "cbc:CustomizationID": text(effectiveHeader.spec_identifier),
+                "cbc:ProfileID": text(effectiveHeader.business_process_type),
+                "cbc:ProfileExecutionID": text(txnTypeCode),
                 "cbc:ID": text(effectiveHeader.invoice_no),
-                "cbc:UUID": text(effectiveHeader.unique_identifier_no || randomUUID()),
+                "cbc:UUID": text(effectiveHeader.unique_identifier_no),
                 "cbc:IssueDate": dateText(effectiveHeader.invoice_issue_date),
                 "cbc:IssueTime": timeText(effectiveHeader.invoice_issue_time),
                 "cbc:DueDate": dateText(effectiveHeader.payment_due_date),
-                "cbc:InvoiceTypeCode": text(fallback(effectiveHeader.invoice_type_code, isPurchase ? "389" : "380")),
+                "cbc:InvoiceTypeCode": text(effectiveHeader.invoice_type_code),
                 "cbc:Note": text(effectiveHeader.invoice_note),
                 "cbc:TaxPointDate": defaultTaxPointDate(effectiveHeader.vat_tax_point_date, effectiveHeader.invoice_issue_date),
                 "cbc:DocumentCurrencyCode": text(effectiveHeader.invoice_currency_code),
@@ -258,7 +258,7 @@ const buildInvoiceDocument = ({ header: h, lines }) => {
                 "cac:PaymentTerms": {
                     "cbc:Note": text(effectiveHeader.payment_terms)
                 },
-                ...buildDocumentTotals(effectiveHeader, { includeTaxIncludedIndicator: true }),
+                ...buildDocumentTotals(effectiveHeader, { includeTaxIncludedIndicator: true, lines }),
                 "cac:InvoiceLine": lines.map((line) => buildInvoiceLine(line, effectiveHeader)["cac:InvoiceLine"])
             }
         }

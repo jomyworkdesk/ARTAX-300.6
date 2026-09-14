@@ -77,6 +77,10 @@ const sanitizeString = (str) => {
  */
 const validateLoginCredentials = (payloadOrUsername, passwordArg) => {
     const errors = [];
+    const databaseName =
+        typeof payloadOrUsername === "object" && payloadOrUsername !== null
+            ? payloadOrUsername.DatabaseName
+            : null;
     const username =
         typeof payloadOrUsername === "object" && payloadOrUsername !== null
             ? payloadOrUsername.UserName
@@ -98,6 +102,12 @@ const validateLoginCredentials = (payloadOrUsername, passwordArg) => {
         errors.push("Password must be between 6 and 255 characters");
     }
 
+    if (!databaseName || typeof databaseName !== "string" || databaseName.trim() === "") {
+        errors.push("DatabaseName is required");
+    } else if (!validateStringLength(databaseName, 1, 128)) {
+        errors.push("DatabaseName must be between 1 and 128 characters");
+    }
+
     return { isValid: errors.length === 0, errors };
 };
 
@@ -109,8 +119,14 @@ const validateLoginCredentials = (payloadOrUsername, passwordArg) => {
 const validateSignupData = (data) => {
     const errors = [];
 
-    if (data.AgentId !== undefined && typeof data.AgentId !== "number") {
-        errors.push("AgentId must be a number");
+    if (!data.AgentId || typeof data.AgentId !== "number") {
+        errors.push("AgentId is required and must be a number");
+    }
+
+    if (!data.DatabaseName || typeof data.DatabaseName !== "string" || data.DatabaseName.trim() === "") {
+        errors.push("DatabaseName is required");
+    } else if (!validateStringLength(data.DatabaseName, 1, 128)) {
+        errors.push("DatabaseName must be between 1 and 128 characters");
     }
 
     if (!data.UserName || typeof data.UserName !== "string" || data.UserName.trim() === "") {
