@@ -3,13 +3,13 @@ $ErrorActionPreference = "Stop"
 $projectRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
 $repoRoot = Resolve-Path (Join-Path $projectRoot "..")
 $distDir = Join-Path $repoRoot "dist"
-$sourcePath = Join-Path $projectRoot "service-wrapper\ARTAX200Service.cs"
+$sourcePath = Join-Path $projectRoot "service-wrapper\ARTAX300Service.cs"
 $mainExePath = Join-Path $distDir "core\artax core.exe"
-$controlExePath = Join-Path $distDir "ARTAX-200.exe"
+$controlExePath = Join-Path $distDir "ARTAX-300.exe"
 $controlIconPath = Join-Path $PSScriptRoot "icon-settings.ico"
 
 if (-not (Test-Path $mainExePath)) {
-    throw "Engine exe missing: $mainExePath. Run Backend-200\scripts\build-win.ps1 first."
+    throw "Engine exe missing: $mainExePath. Run Backend-300\scripts\build-win.ps1 first."
 }
 
 if (-not (Test-Path $sourcePath)) {
@@ -21,8 +21,8 @@ if (-not (Test-Path $controlIconPath)) {
 }
 
 Remove-Item -Path @(
-    (Join-Path $distDir "ARTAX-200-Service.exe")
-    (Join-Path $distDir "*-ARTAX200-Service.bat")
+    (Join-Path $distDir "ARTAX-300-Service.exe")
+    (Join-Path $distDir "*-ARTAX300-Service.bat")
 ) -Force -ErrorAction SilentlyContinue
 
 $cscCandidates = @(

@@ -218,7 +218,7 @@ const Login = () => {
           {/* <div className="brand-logo-large">
             <span style={{ fontSize: '2.5rem', fontWeight: 900, color: '#fff' }}>S<span style={{ color: '#22c55e' }}>C</span></span>
           </div> */}
-          <h1 className="branding-title">ARTAX-200</h1>
+          <h1 className="branding-title">ARTAX-300</h1>
           <p className="branding-description">
             Your premium E-Invoicing Connector bridging Sage, and global compliance standards seamlessly.
           </p>
@@ -258,7 +258,7 @@ const Login = () => {
             <img src="/logo1.png" alt="ARTAX" className="login-logo" />
 
             <h2 className="login-title">Sign In</h2>
-            <p className="login-subtitle">Access your ARTAX-200 dashboard</p>
+            <p className="login-subtitle">Access your ARTAX-300 dashboard</p>
           </div>
 
           <form className="login-form" onSubmit={handleLogin}>

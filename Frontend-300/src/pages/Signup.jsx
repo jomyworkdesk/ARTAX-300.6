@@ -199,7 +199,7 @@ const Signup = () => {
           {/* <div className="brand-logo-large">
             <span style={{ fontSize: '2.5rem', fontWeight: 900, color: '#fff' }}>S<span style={{color: '#22c55e'}}>C</span></span>
           </div> */}
-          <h1 className="branding-title">ARTAX-200</h1>
+          <h1 className="branding-title">ARTAX-300</h1>
           <p className="branding-description">
             Your premium E-Invoicing Connector bridging Sage, and global compliance standards seamlessly.
           </p>
