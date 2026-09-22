@@ -53,7 +53,8 @@ const findOption = (options, value) => {
   if (value === null || value === undefined || value === '') {
     return null;
   }
-  return options.find((option) => String(option.value) === String(value)) || null;
+  const normalizedValue = String(value).trim();
+  return options.find((option) => String(option.value).trim() === normalizedValue) || null;
 };
 
 const legalRegistrationTypeValues = {
@@ -93,10 +94,22 @@ const normalizeLegalRegistrationTypeOptions = (options) =>
     };
   });
 
-const normalizeDropdownOptions = (options) => ({
-  ...options,
-  legalRegistrationTypes: normalizeLegalRegistrationTypeOptions(options.legalRegistrationTypes || [])
-});
+const normalizeDropdownOptions = (options) => {
+  const normalizedOptions = Object.fromEntries(
+    Object.entries({ ...emptyDropdownOptions, ...options }).map(([key, rows]) => [
+      key,
+      (Array.isArray(rows) ? rows : []).map((option) => ({
+        value: String(option.value ?? option.Value ?? '').trim(),
+        label: String(option.label ?? option.DisplayName ?? option.value ?? option.Value ?? '').trim()
+      }))
+    ])
+  );
+
+  normalizedOptions.legalRegistrationTypes = normalizeLegalRegistrationTypeOptions(
+    normalizedOptions.legalRegistrationTypes
+  );
+  return normalizedOptions;
+};
 
 const mapBuyerToForm = (buyer, options) => {
   if (!buyer) return initialFormData;
@@ -129,7 +142,7 @@ const mapBuyerToForm = (buyer, options) => {
     cabinetDecision: buyer.cabinetDecision || '',
     contactPoint: buyer.contactPoint || '',
     contactNumber: buyer.contactNumber || '',
-    contactEmail: buyer.contactEmail || ''
+    contactEmail: String(buyer.contactEmail || '').trim()
   };
 };
 
@@ -205,7 +218,8 @@ const BuyerForm = ({ buyer = null, onSave, onCancel }) => {
     // Basic Validations
     if (!validations.validateRequired(formData.buyerName, 'Buyer Name')) return;
     if (!validations.validateRequired(formData.idCust, 'Buyer Customer')) return;
-    if (formData.contactEmail && !validations.validateEmail(formData.contactEmail)) return;
+    const contactEmail = formData.contactEmail.trim();
+    if (contactEmail && !validations.validateEmail(contactEmail)) return;
     if (formData.contactNumber && !validations.validatePhoneNumber(formData.contactNumber)) return;
 
     // Conditional Validations based on Legal Registration Type
@@ -239,7 +253,7 @@ const BuyerForm = ({ buyer = null, onSave, onCancel }) => {
           postCode: formData.postCode,
           contactPoint: formData.contactPoint,
           contactNumber: formData.contactNumber,
-          contactEmail: formData.contactEmail,
+          contactEmail,
           electronicAddress: formData.electronicAddress,
           electronicSchemeIdentifier: formData.electronicSchemeIdentifier?.value ?? null,
           buyerIdentifier: formData.buyerIdentifier,

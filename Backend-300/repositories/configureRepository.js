@@ -92,10 +92,9 @@ const getSellerDetails = async () => {
             CS.PassportIssuingCountry AS [seller_passport_country_code],
             CS.LegalRegistrationType AS [seller_legal_reg_type],
             CO.CONTACT AS [seller_contact_point],
-            CO.PHONE AS [seller_contact_phone],
-            CS.ContactEmail AS [seller_contact_email]
+            CO.PHONE AS [seller_contact_phone]
         FROM [dbo].[CSCOM] CO
-        LEFT JOIN [dbo].[E_Seller] CS ON CO.ORGID = CS.OrgID
+        OUTER APPLY (SELECT TOP (1) * FROM [dbo].[E_Seller]) CS
         ORDER BY CO.[ORGID]
     `;
 
@@ -137,10 +136,9 @@ const getSellerDetailsByOrgId = async (orgId) => {
             CS.PassportIssuingCountry AS [seller_passport_country_code],
             CS.LegalRegistrationType AS [seller_legal_reg_type],
             CO.CONTACT AS [seller_contact_point],
-            CO.PHONE AS [seller_contact_phone],
-            CS.ContactEmail AS [seller_contact_email]
+            CO.PHONE AS [seller_contact_phone]
         FROM [dbo].[CSCOM] CO
-        LEFT JOIN [dbo].[E_Seller] CS ON CO.ORGID = CS.OrgID
+        OUTER APPLY (SELECT TOP (1) * FROM [dbo].[E_Seller]) CS
         WHERE CO.[ORGID] = ${orgId}
     `;
 
@@ -150,7 +148,6 @@ const getSellerDetailsByOrgId = async (orgId) => {
 const getSellerExtraDetailsByOrgId = async (orgId) => {
     const rows = await db.query`
         SELECT TOP (1)
-            [OrgID],
             [ElectronicAddress],
             [ElectronicSchemeID],
             [SellerIdentifier],
@@ -166,10 +163,8 @@ const getSellerExtraDetailsByOrgId = async (orgId) => {
             [PassportNo],
             [CabinetDecision],
             [AuthorityName],
-            [PassportIssuingCountry],
-            [ContactEmail]
+            [PassportIssuingCountry]
         FROM [dbo].[E_Seller]
-        WHERE [OrgID] = ${orgId}
     `;
 
     return rows[0] || null;
@@ -275,14 +270,11 @@ const upsertSellerExtraDetails = async ({
                 [PassportNo] = ${passport},
                 [CabinetDecision] = ${cabinetDecision},
                 [AuthorityName] = ${authorityName},
-                [PassportIssuingCountry] = ${passportIssuingCountryCode},
-                [ContactEmail] = ${contactEmail}
-            WHERE [OrgID] = ${orgId}
+                [PassportIssuingCountry] = ${passportIssuingCountryCode}
         `;
     } else {
         await db.execute`
             INSERT INTO [dbo].[E_Seller] (
-                [OrgID],
                 [ElectronicAddress],
                 [ElectronicSchemeID],
                 [SellerIdentifier],
@@ -298,11 +290,9 @@ const upsertSellerExtraDetails = async ({
                 [PassportNo],
                 [CabinetDecision],
                 [AuthorityName],
-                [PassportIssuingCountry],
-                [ContactEmail]
+                [PassportIssuingCountry]
             )
             VALUES (
-                ${orgId},
                 ${electronicAddress},
                 ${electronicSchemeIdentifier},
                 ${sellerIdentifier},
@@ -318,8 +308,7 @@ const upsertSellerExtraDetails = async ({
                 ${passport},
                 ${cabinetDecision},
                 ${authorityName},
-                ${passportIssuingCountryCode},
-                ${contactEmail}
+                ${passportIssuingCountryCode}
             )
         `;
     }
@@ -333,6 +322,9 @@ const getBuyerRows = async () =>
             [IDCUST],
             [TEXTSNAM],
             [NAMECUST],
+            [TEXTSTRE1],
+            [TEXTSTRE2],
+            [TEXTSTRE3],
             [NAMECITY],
             [NAMECTAC],
             [TEXTPHON1]
@@ -363,27 +355,28 @@ const getBuyerCoreById = async (idCust) => {
 
 const getBuyerExtraById = async (idCust) => {
     const rows = await db.query`
-        SELECT TOP (1)
-            [ID],
+        SELECT
+            ${idCust} AS [ID],
             [IDCUST],
-            [ElectronicAddress],
-            [ElectronicAddressID],
-            [BuyerIdentifier],
-            [SchemeID],
-            [LegalRegistrationID],
-            [LegalSchemeID],
-            [VATIdentifier],
-            [CountrySubdivision],
-            [CountryCode],
-            [LegalRegistrationType],
-            [TradeLicense],
-            [EmiratesID],
-            [PassportNo],
-            [CabinetDecision],
-            [AuthorityName],
-            [PassportIssuingCountry]
-        FROM [dbo].[E_Buyer]
+            MAX(CASE WHEN [OPTFIELD] = 'ELECTRONICAD' THEN [VALUE] END) AS [ElectronicAddress],
+            MAX(CASE WHEN [OPTFIELD] = 'SCHEMEIDENTI' THEN [VALUE] END) AS [ElectronicAddressID],
+            MAX(CASE WHEN [OPTFIELD] = 'BUYERIDENTIF' THEN [VALUE] END) AS [BuyerIdentifier],
+            MAX(CASE WHEN [OPTFIELD] = 'SCHEMEIDENTI' THEN [VALUE] END) AS [SchemeID],
+            MAX(CASE WHEN [OPTFIELD] = 'LEGALREGISID' THEN [VALUE] END) AS [LegalRegistrationID],
+            MAX(CASE WHEN [OPTFIELD] = 'SCHEMEIDENTI' THEN [VALUE] END) AS [LegalSchemeID],
+            MAX(CASE WHEN [OPTFIELD] = 'VATIDENTIFIE' THEN [VALUE] END) AS [VATIdentifier],
+            MAX(CASE WHEN [OPTFIELD] = 'COUNTRYSUBDI' THEN [VALUE] END) AS [CountrySubdivision],
+            MAX(CASE WHEN [OPTFIELD] = 'COUNTRYCODE' THEN [VALUE] END) AS [CountryCode],
+            MAX(CASE WHEN [OPTFIELD] = 'LEGALREGISTR' THEN [VALUE] END) AS [LegalRegistrationType],
+            MAX(CASE WHEN [OPTFIELD] = 'TRADELICENSE' THEN [VALUE] END) AS [TradeLicense],
+            MAX(CASE WHEN [OPTFIELD] = 'EMIRATESID' THEN [VALUE] END) AS [EmiratesID],
+            MAX(CASE WHEN [OPTFIELD] = 'PASSPORTNO' THEN [VALUE] END) AS [PassportNo],
+            MAX(CASE WHEN [OPTFIELD] = 'CABINETDECIS' THEN [VALUE] END) AS [CabinetDecision],
+            MAX(CASE WHEN [OPTFIELD] = 'AUTHORITYNAM' THEN [VALUE] END) AS [AuthorityName],
+            MAX(CASE WHEN [OPTFIELD] = 'PASSPORTISSU' THEN [VALUE] END) AS [PassportIssuingCountry]
+        FROM [dbo].[ARCUSO]
         WHERE [IDCUST] = ${idCust}
+        GROUP BY [IDCUST]
     `;
 
     return rows[0] || null;
@@ -468,73 +461,33 @@ const upsertBuyerExtra = async ({
     authorityName,
     passportIssuingCountryCode
 }) => {
-    const existing = await getBuyerExtraById(idCust);
-
-    if (existing) {
-        await db.execute`
-            UPDATE [dbo].[E_Buyer]
-            SET [ElectronicAddress] = ${electronicAddress},
-                [ElectronicAddressID] = ${electronicSchemeIdentifier},
-                [BuyerIdentifier] = ${buyerIdentifier},
-                [SchemeID] = ${schemeIdentifier},
-                [LegalRegistrationID] = ${legalRegistrationIdentifier},
-                [LegalSchemeID] = ${legalSchemeIdentifier},
-                [VATIdentifier] = ${vatIdentifier},
-                [CountrySubdivision] = ${countrySubdivision},
-                [CountryCode] = ${countryCode},
-                [LegalRegistrationType] = ${legalRegistrationType},
-                [TradeLicense] = ${commercialTradeLicense},
-                [EmiratesID] = ${emiratesId},
-                [PassportNo] = ${passport},
-                [CabinetDecision] = ${cabinetDecision},
-                [AuthorityName] = ${authorityName},
-                [PassportIssuingCountry] = ${passportIssuingCountryCode}
-            WHERE [IDCUST] = ${idCust}
-        `;
-    } else {
-        await db.execute`
-            INSERT INTO [dbo].[E_Buyer] (
-                [ID],
-                [IDCUST],
-                [ElectronicAddress],
-                [ElectronicAddressID],
-                [BuyerIdentifier],
-                [SchemeID],
-                [LegalRegistrationID],
-                [LegalSchemeID],
-                [VATIdentifier],
-                [CountrySubdivision],
-                [CountryCode],
-                [LegalRegistrationType],
-                [TradeLicense],
-                [EmiratesID],
-                [PassportNo],
-                [CabinetDecision],
-                [AuthorityName],
-                [PassportIssuingCountry]
-            )
-            VALUES (
-                CONVERT(VARCHAR(50), NEWID()),
-                ${idCust},
-                ${electronicAddress},
-                ${electronicSchemeIdentifier},
-                ${buyerIdentifier},
-                ${schemeIdentifier},
-                ${legalRegistrationIdentifier},
-                ${legalSchemeIdentifier},
-                ${vatIdentifier},
-                ${countrySubdivision},
-                ${countryCode},
-                ${legalRegistrationType},
-                ${commercialTradeLicense},
-                ${emiratesId},
-                ${passport},
-                ${cabinetDecision},
-                ${authorityName},
-                ${passportIssuingCountryCode}
-            )
-        `;
-    }
+    await db.execute`
+        UPDATE [dbo].[ARCUSO]
+        SET [VALUE] = CASE [OPTFIELD]
+            WHEN 'ELECTRONICAD' THEN ${electronicAddress}
+            WHEN 'SCHEMEIDENTI' THEN COALESCE(${electronicSchemeIdentifier}, ${schemeIdentifier}, ${legalSchemeIdentifier})
+            WHEN 'BUYERIDENTIF' THEN ${buyerIdentifier}
+            WHEN 'LEGALREGISID' THEN ${legalRegistrationIdentifier}
+            WHEN 'VATIDENTIFIE' THEN ${vatIdentifier}
+            WHEN 'COUNTRYSUBDI' THEN ${countrySubdivision}
+            WHEN 'COUNTRYCODE' THEN ${countryCode}
+            WHEN 'LEGALREGISTR' THEN ${legalRegistrationType}
+            WHEN 'TRADELICENSE' THEN ${commercialTradeLicense}
+            WHEN 'EMIRATESID' THEN ${emiratesId}
+            WHEN 'PASSPORTNO' THEN ${passport}
+            WHEN 'CABINETDECIS' THEN ${cabinetDecision}
+            WHEN 'AUTHORITYNAM' THEN ${authorityName}
+            WHEN 'PASSPORTISSU' THEN ${passportIssuingCountryCode}
+            ELSE [VALUE]
+        END
+        WHERE [IDCUST] = ${idCust}
+          AND [OPTFIELD] IN (
+              'ELECTRONICAD', 'SCHEMEIDENTI', 'BUYERIDENTIF', 'LEGALREGISID',
+              'VATIDENTIFIE', 'COUNTRYSUBDI', 'COUNTRYCODE', 'LEGALREGISTR',
+              'TRADELICENSE', 'EMIRATESID', 'PASSPORTNO', 'CABINETDECIS',
+              'AUTHORITYNAM', 'PASSPORTISSU'
+          )
+    `;
 
     return getBuyerExtraById(idCust);
 };
@@ -811,7 +764,7 @@ module.exports = {
     getBuyerExtraById,
     getBuyerDropdownOptions,
     updateBuyerCore,
-    upsertBuyerExtra,
+    upsertBuyerExtra, 
     getBtblStates,
     getEMStates,
     updateEMStateMapping,
