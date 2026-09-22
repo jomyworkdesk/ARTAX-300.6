@@ -4,13 +4,6 @@ const joinLabelParts = (...parts) => parts
     .filter(part => part !== null && part !== undefined && `${part}`.trim() !== '')
     .join('-');
 
-const splitLookupOptions = (lookupRows = []) => (lookupRows || [])
-    .map((row) => row?.cLookupOptions || '')
-    .join(';')
-    .split(';')
-    .map((value) => value.trim())
-    .filter(Boolean);
-
 const getMasters = async () => {
     const stateMaster = await configureRepo.getMasterToggle('State Master');
     const countryMaster = await configureRepo.getMasterToggle('Country Master');
@@ -54,7 +47,7 @@ const getMasters = async () => {
 };
 
 const updateMaster = async (type, isActive) => {
-    return await configureRepo.updateMasterToggle(type, isActive);
+    return configureRepo.updateMasterToggle(type, isActive);
 };
 
 const normalizeAutoSendValue = (value) => {
@@ -89,24 +82,24 @@ const updateAutoSend = async (value) => {
 };
 
 const sendValidationMessages = {
-    A12: "ARTAX Subscription Expired – Please renew your subscription to continue using ARTAX.",
-    D12: "ARTAX Document Limit Exceeded – Please upgrade your plan to continue."
+    A12: 'ARTAX Subscription Expired - Please renew your subscription to continue using ARTAX.',
+    D12: 'ARTAX Document Limit Exceeded - Please upgrade your plan to continue.'
 };
 
 const getSendValidationStatus = async () => {
     const config = await configureRepo.getSendValidationConfig();
-    const ref = String(config?.Ref || "").trim().toUpperCase();
+    const ref = String(config?.Ref || '').trim().toUpperCase();
 
-    if (ref === "J12") {
+    if (ref === 'J12') {
         return {
             canSend: true,
-            message: "Allowed"
+            message: 'Allowed'
         };
     }
 
     return {
         canSend: false,
-        message: sendValidationMessages[ref] || "Sending is not allowed"
+        message: sendValidationMessages[ref] || 'Sending is not allowed'
     };
 };
 
@@ -115,20 +108,20 @@ const ensureCanSend = async () => {
     if (!status.canSend) {
         const error = new Error(status.message);
         error.statusCode = 403;
-        error.name = "SendValidationError";
+        error.name = 'SendValidationError';
         throw error;
     }
 
     return status;
 };
 
-const cleanText = (value) => value?.trim?.() || "";
+const cleanText = (value) => value?.trim?.() || '';
 const cleanNullableText = (value) => {
-    const text = value?.trim?.() || "";
+    const text = value?.trim?.() || '';
     return text || null;
 };
 const cleanNullableValue = (value) => {
-    if (value === undefined || value === null || value === "") {
+    if (value === undefined || value === null || value === '') {
         return null;
     }
 
@@ -136,111 +129,112 @@ const cleanNullableValue = (value) => {
 };
 
 const legalRegistrationTypeValues = {
-    TL: "Commercial/Trade license",
-    EID: "Emirates ID",
-    PAS: "Passport",
-    CD: "Cabinet Decision"
+    TL: 'Commercial/Trade license',
+    EID: 'Emirates ID',
+    PAS: 'Passport',
+    CD: 'Cabinet Decision'
 };
 
-const getLegalRegistrationTypeDisplayValue = (row = {}) => {
-    const text = `${row.DisplayName || ""} ${row.Value || ""}`.toLowerCase();
+const getLegalRegistrationTypeCode = (value) => {
+    const text = `${value || ''}`.toLowerCase();
 
-    if (text.includes("trade") || text.includes("license") || text.includes("tl")) return "TL";
-    if (text.includes("emirates") || text.includes("eid")) return "EID";
-    if (text.includes("passport") || text.includes("pas")) return "PAS";
-    if (text.includes("cabinet") || text.includes("decision") || text.includes("cd")) return "CD";
+    if (text.includes('trade') || text.includes('license') || text.includes('tl')) return 'TL';
+    if (text.includes('emirates') || text.includes('eid')) return 'EID';
+    if (text.includes('passport') || text.includes('pas')) return 'PAS';
+    if (text.includes('cabinet') || text.includes('decision') || text.includes('cd')) return 'CD';
 
-    return row.DisplayName || row.Value;
+    return '';
 };
 
-const mapLegalRegistrationTypeOptions = (rows = []) =>
-    rows.map((row) => {
-        const displayValue = getLegalRegistrationTypeDisplayValue(row);
+const normalizeLegalRegistrationTypeValue = (value) => {
+    if (value === undefined || value === null || value === '') return null;
+    return getLegalRegistrationTypeCode(value) || value;
+};
 
-        return {
-            value: displayValue,
-            label: legalRegistrationTypeValues[displayValue] || row.DisplayName || row.Value
-        };
-    });
-
-const mapSellerOptions = (options = {}) =>
+const mapDropdownOptions = (options = {}) =>
     Object.fromEntries(
         Object.entries(options).map(([key, rows]) => [
             key,
-            key === "legalRegistrationTypes"
-                ? mapLegalRegistrationTypeOptions(rows)
-                : rows.map((row) => ({
+            rows.map((row) => {
+                if (key === 'legalRegistrationTypes') {
+                    const value = normalizeLegalRegistrationTypeValue(row.Value || row.DisplayName);
+                    return {
+                        value,
+                        label: legalRegistrationTypeValues[value] || row.DisplayName || row.Value
+                    };
+                }
+
+                return {
                     value: row.Value,
                     label: row.DisplayName
-                }))
+                };
+            })
         ])
     );
 
 const mapSellerRow = (row, extra = {}) => ({
-    orgId: row?.idEntities ?? extra?.idEntities ?? null,
-    sellerName: row?.Name || "",
-    tradingName: extra?.LEGALNAME || "",
-    addressLine1: row?.PhAddress1 || "",
-    addressLine2: row?.PhAddress2 || "",
-    addressLine3: row?.PhAddress3 || "",
-    city: extra?.CITY || "",
-    postCode: row?.PhPostalCode || "",
-    contactNumber: row?.Telephone1 || "",
-    contactPoint: row?.ContactPerson || "",
-    contactEmail: row?.StrSpare1 || "",
-    vatIdentifier: extra?.TAXNBR || "",
-    electronicAddress: extra?.ElectronicAddress || "",
+    orgId: row?.ORGID ?? extra?.OrgID ?? null,
+    sellerName: row?.CONAME || '',
+    tradingName: row?.LEGALNAME || '',
+    addressLine1: row?.ADDR01 || '',
+    addressLine2: row?.ADDR02 || '',
+    addressLine3: row?.ADDR03 || '',
+    city: row?.CITY || '',
+    postCode: row?.POSTAL || '',
+    contactNumber: row?.PHONE || '',
+    contactPoint: row?.CONTACT || '',
+    vatIdentifier: row?.TAXNBR || '',
+    electronicAddress: extra?.ElectronicAddress || '',
     electronicSchemeIdentifier: extra?.ElectronicSchemeID ?? null,
-    sellerIdentifier: extra?.SellerIdentifier || "",
+    sellerIdentifier: extra?.SellerIdentifier || '',
     schemeIdentifier: extra?.SchemeID ?? null,
-    legalRegistrationIdentifier: extra?.LegalRegistrationID || "",
+    legalRegistrationIdentifier: extra?.LegalRegistrationID || '',
     legalSchemeIdentifier: extra?.LegalSchemeID ?? null,
-    vatSchemeCode: extra?.VATSchemeCode || "",
+    vatSchemeCode: extra?.VATSchemeCode || '',
     countrySubdivision: extra?.CountrySubdivision ?? null,
     countryCode: extra?.CountryCode ?? null,
-    legalRegistrationType: extra?.LegalRegistrationType ?? null,
-    commercialTradeLicense: extra?.TradeLicense || "",
-    emiratesId: extra?.EmiratesID || "",
-    passport: extra?.PassportNo || "",
-    cabinetDecision: extra?.CabinetDecision || "",
-    authorityName: extra?.AuthorityName || "",
-    passportIssuingCountryCode: extra?.PassportIssuingCountry ?? null
+    legalRegistrationType: normalizeLegalRegistrationTypeValue(extra?.LegalRegistrationType),
+    commercialTradeLicense: extra?.TradeLicense || '',
+    emiratesId: extra?.EmiratesID || '',
+    passport: extra?.PassportNo || '',
+    cabinetDecision: extra?.CabinetDecision || '',
+    authorityName: extra?.AuthorityName || '',
+    passportIssuingCountryCode: extra?.PassportIssuingCountry ?? null,
+    contactEmail: extra?.ContactEmail || ''
 });
 
 const getSellerDetails = async () => {
     const seller = await configureRepo.getSellerDetails();
     const extra = seller
-        ? await configureRepo.getSellerExtraDetailsByEntityId(seller.idEntities)
+        ? await configureRepo.getSellerExtraDetailsByOrgId(seller.ORGID)
         : null;
     const options = await configureRepo.getSellerDropdownOptions();
 
     return {
         seller: seller ? mapSellerRow(seller, extra) : null,
-        options: mapSellerOptions(options)
+        options: mapDropdownOptions(options)
     };
 };
 
 const saveSellerDetails = async (payload) => {
-    const requestedIdEntities = payload?.orgId ?? payload?.idEntities;
+    const orgId = payload?.orgId;
 
-    const sellerEntity = await configureRepo.saveSellerEntityDetails({
-        idEntities: requestedIdEntities,
-        name: cleanText(payload?.sellerName || payload?.name),
-        addressLine1: cleanText(payload?.addressLine1),
-        addressLine2: cleanText(payload?.addressLine2),
-        addressLine3: cleanText(payload?.addressLine3),
-        postalCode: cleanText(payload?.postCode),
-        telephone: cleanText(payload?.contactNumber || payload?.phone),
-        contactPerson: cleanText(payload?.contactPoint),
-        contactEmail: cleanNullableText(payload?.contactEmail)
+    await configureRepo.updateSellerDetails({
+        orgId,
+        coname: cleanText(payload?.sellerName || payload?.name),
+        legalName: cleanText(payload?.tradingName),
+        addr01: cleanText(payload?.addressLine1),
+        addr02: cleanText(payload?.addressLine2),
+        addr03: cleanText(payload?.addressLine3),
+        city: cleanText(payload?.city),
+        postal: cleanText(payload?.postCode),
+        phone: cleanText(payload?.contactNumber || payload?.phone),
+        contact: cleanText(payload?.contactPoint),
+        taxNbr: cleanText(payload?.vatIdentifier || payload?.vatId)
     });
-    const idEntities = sellerEntity?.idEntities ?? requestedIdEntities;
 
     const extra = await configureRepo.upsertSellerExtraDetails({
-        idEntities,
-        city: cleanText(payload?.city),
-        taxNbr: cleanText(payload?.vatIdentifier || payload?.vatId),
-        legalName: cleanText(payload?.tradingName),
+        orgId,
         electronicAddress: cleanNullableText(payload?.electronicAddress),
         electronicSchemeIdentifier: cleanNullableValue(payload?.electronicSchemeIdentifier),
         sellerIdentifier: cleanNullableText(payload?.sellerIdentifier),
@@ -256,27 +250,140 @@ const saveSellerDetails = async (payload) => {
         passport: cleanNullableText(payload?.passport),
         cabinetDecision: cleanNullableText(payload?.cabinetDecision),
         authorityName: cleanNullableText(payload?.authorityName),
-        passportIssuingCountryCode: cleanNullableValue(payload?.passportIssuingCountryCode)
+        passportIssuingCountryCode: cleanNullableValue(payload?.passportIssuingCountryCode),
+        contactEmail: cleanNullableText(payload?.contactEmail || payload?.email)
     });
+    const seller = await configureRepo.getSellerDetailsByOrgId(orgId);
     const options = await configureRepo.getSellerDropdownOptions();
 
     return {
-        seller: sellerEntity ? mapSellerRow(sellerEntity, extra) : null,
-        options: mapSellerOptions(options)
+        seller: seller ? mapSellerRow(seller, extra) : null,
+        options: mapDropdownOptions(options)
     };
 };
 
-const getStateMapping = async () => {
-    const lookupRows = await configureRepo.getCountrySubdivisionLookup();
-    const emStates = await configureRepo.getEMStates();
-    const states = splitLookupOptions(lookupRows);
+const createSeller = async (payload) => saveSellerDetails(payload);
 
-    const tableData = states.map((state, index) => {
-        const mapping = emStates.find(em => em.Mapping == state);
+const mapBuyerRow = (row, extra = {}) => ({
+    id: row?.IDCUST ?? extra?.IDCUST ?? null,
+    idCust: row?.IDCUST ?? extra?.IDCUST ?? null,
+    buyerName: row?.TEXTSNAM || '',
+    tradingName: row?.NAMECUST || '',
+    addressLine1: row?.TEXTSTRE1 || '',
+    addressLine2: row?.TEXTSTRE2 || '',
+    addressLine3: row?.TEXTSTRE3 || '',
+    city: row?.NAMECITY || '',
+    postCode: row?.CODEPSTL || '',
+    contactPoint: row?.NAMECTAC || '',
+    contactNumber: row?.TEXTPHON1 || '',
+    contactEmail: row?.EMAIL1 || '',
+    electronicAddress: extra?.ElectronicAddress || '',
+    electronicSchemeIdentifier: extra?.ElectronicAddressID ?? null,
+    buyerIdentifier: extra?.BuyerIdentifier || '',
+    schemeIdentifier: extra?.SchemeID ?? null,
+    legalRegistrationIdentifier: extra?.LegalRegistrationID || '',
+    legalSchemeIdentifier: extra?.LegalSchemeID ?? null,
+    vatIdentifier: extra?.VATIdentifier || '',
+    countrySubdivision: extra?.CountrySubdivision ?? null,
+    countryCode: extra?.CountryCode ?? null,
+    legalRegistrationType: normalizeLegalRegistrationTypeValue(extra?.LegalRegistrationType),
+    commercialTradeLicense: extra?.TradeLicense || '',
+    emiratesId: extra?.EmiratesID || '',
+    passport: extra?.PassportNo || '',
+    cabinetDecision: extra?.CabinetDecision || '',
+    authorityName: extra?.AuthorityName || '',
+    passportIssuingCountryCode: extra?.PassportIssuingCountry ?? null
+});
+
+const getBuyers = async () => {
+    const rows = await configureRepo.getBuyerRows();
+
+    return rows.map((row) => ({
+        id: row.IDCUST,
+        idCust: row.IDCUST,
+        buyerName: row.TEXTSNAM || row.NAMECUST || '',
+        tradingName: row.NAMECUST || '',
+        city: row.NAMECITY || '',
+        contactPoint: row.NAMECTAC || '',
+        contactNumber: row.TEXTPHON1 || '',
+        nameCust: row.NAMECUST || '',
+        nameCity: row.NAMECITY || '',
+        nameCtac: row.NAMECTAC || '',
+        textPhon1: row.TEXTPHON1 || ''
+    }));
+};
+
+const getBuyerDetails = async (idCust) => {
+    const buyer = await configureRepo.getBuyerCoreById(idCust);
+    const extra = buyer
+        ? await configureRepo.getBuyerExtraById(buyer.IDCUST)
+        : null;
+    const options = await configureRepo.getBuyerDropdownOptions();
+
+    return {
+        buyer: buyer ? mapBuyerRow(buyer, extra) : null,
+        options: mapDropdownOptions(options)
+    };
+};
+
+const updateBuyerDetails = async (payload) => {
+    const idCust = payload?.idCust || payload?.id;
+
+    await configureRepo.updateBuyerCore({
+        idCust,
+        buyerName: cleanText(payload?.buyerName || payload?.name),
+        tradingName: cleanText(payload?.tradingName || payload?.buyerName || payload?.name),
+        addressLine1: cleanText(payload?.addressLine1),
+        addressLine2: cleanText(payload?.addressLine2),
+        addressLine3: cleanText(payload?.addressLine3),
+        city: cleanText(payload?.city),
+        postCode: cleanText(payload?.postCode),
+        contactPoint: cleanText(payload?.contactPoint),
+        contactNumber: cleanText(payload?.contactNumber || payload?.phone),
+        contactEmail: cleanText(payload?.contactEmail || payload?.email)
+    });
+
+    const extra = await configureRepo.upsertBuyerExtra({
+        idCust,
+        electronicAddress: cleanNullableText(payload?.electronicAddress),
+        electronicSchemeIdentifier: cleanNullableValue(payload?.electronicSchemeIdentifier),
+        buyerIdentifier: cleanNullableText(payload?.buyerIdentifier),
+        schemeIdentifier: cleanNullableValue(payload?.schemeIdentifier),
+        legalRegistrationIdentifier: cleanNullableText(payload?.legalRegistrationIdentifier || payload?.registrationId),
+        legalSchemeIdentifier: cleanNullableValue(payload?.legalSchemeIdentifier),
+        vatIdentifier: cleanNullableText(payload?.vatIdentifier || payload?.vatId),
+        countrySubdivision: cleanNullableValue(payload?.countrySubdivision),
+        countryCode: cleanNullableValue(payload?.countryCode),
+        legalRegistrationType: cleanNullableValue(payload?.legalRegistrationType),
+        commercialTradeLicense: cleanNullableText(payload?.commercialTradeLicense),
+        emiratesId: cleanNullableText(payload?.emiratesId),
+        passport: cleanNullableText(payload?.passport),
+        cabinetDecision: cleanNullableText(payload?.cabinetDecision),
+        authorityName: cleanNullableText(payload?.authorityName),
+        passportIssuingCountryCode: cleanNullableValue(payload?.passportIssuingCountryCode)
+    });
+    const buyer = await configureRepo.getBuyerCoreById(idCust);
+    const options = await configureRepo.getBuyerDropdownOptions();
+
+    return {
+        buyer: buyer ? mapBuyerRow(buyer, extra) : null,
+        options: mapDropdownOptions(options)
+    };
+};
+
+const createBuyer = async (payload) => updateBuyerDetails(payload);
+const getBuyer = async (idCust) => getBuyerDetails(idCust);
+
+const getStateMapping = async () => {
+    const btblStates = await configureRepo.getBtblStates();
+    const emStates = await configureRepo.getEMStates();
+
+    const tableData = btblStates.map(state => {
+        const mapping = emStates.find(em => em.Mapping === state.idState);
         return {
-            slNo: index + 1,
-            id: state,
-            description: state,
+            slNo: state.idState,
+            id: state.idState,
+            description: state.cStateDescription,
             status: mapping ? true : false,
             mappedTo: mapping ? mapping.AutoIndex : null,
             mappedDisplayName: mapping ? mapping.DisplayName : null
@@ -284,7 +391,7 @@ const getStateMapping = async () => {
     });
 
     const unmappedDropdownOptions = emStates
-        .filter(em => (!em.Mapping || em.Mapping === '') && em.AutoIndex !== 0)
+        .filter(em => (!em.Mapping || em.Mapping === 0) && em.AutoIndex !== 0)
         .map(em => ({
             AutoIndex: em.AutoIndex,
             DisplayName: em.DisplayName
@@ -298,88 +405,19 @@ const getStateMapping = async () => {
 };
 
 const updateStateMapping = async (mappings) => {
-    return await configureRepo.updateEMStateMapping(mappings);
-};
-
-const getUnitMapping = async () => {
-    const units = await configureRepo.getUnits();
-    const emUnits = await configureRepo.getEMUnits();
-
-    const tableData = units.map(unit => {
-        const mapping = emUnits.find(em => em.Mapped === unit.idUnits);
-        return {
-            slNo: unit.idUnits,
-            id: unit.idUnits,
-            description: unit.cUnitDescription,
-            status: mapping ? true : false,
-            mappedTo: mapping ? mapping.AutoIndex : null,
-            mappedDisplayName: mapping ? mapping.DisplayName : null
-        };
-    });
-
-    const unmappedDropdownOptions = emUnits
-        .filter(em => (!em.Mapped || em.Mapped === 0) && em.AutoIndex !== 0)
-        .map(em => ({
-            AutoIndex: em.AutoIndex,
-            DisplayName: em.DisplayName
-        }));
-
-    return {
-        tableData,
-        dropdownOptions: unmappedDropdownOptions,
-        allEMUnits: emUnits
-    };
-};
-
-const updateUnitMapping = async (mappings) => {
-    return await configureRepo.updateEMUnitMapping(mappings);
-};
-
-const getCurrencyMapping = async () => {
-    const currencies = await configureRepo.getCurrencies();
-    const emCurrencies = await configureRepo.getEMCurrencyCodes();
-
-    const tableData = currencies.map(currency => {
-        const mapping = emCurrencies.find(em => em.Mapped === currency.CurrencyLink);
-        return {
-            slNo: currency.CurrencyLink,
-            id: currency.CurrencyLink,
-            description: currency.Description,
-            status: mapping ? true : false,
-            mappedTo: mapping ? mapping.AutoIndex : null,
-            mappedDisplayName: mapping ? mapping.DisplayName : null
-        };
-    });
-
-    const unmappedDropdownOptions = emCurrencies
-        .filter(em => (!em.Mapped || em.Mapped === 0) && em.AutoIndex !== 0)
-        .map(em => ({
-            AutoIndex: em.AutoIndex,
-            DisplayName: em.DisplayName
-        }));
-
-    return {
-        tableData,
-        dropdownOptions: unmappedDropdownOptions,
-        allEMCurrencies: emCurrencies
-    };
-};
-
-const updateCurrencyMapping = async (mappings) => {
-    return await configureRepo.updateEMCurrencyMapping(mappings);
+    return configureRepo.updateEMStateMapping(mappings);
 };
 
 const getCountryMapping = async () => {
-    const lookupRows = await configureRepo.getCountryCodeLookup();
+    const countries = await configureRepo.getRtblCountries();
     const emCountries = await configureRepo.getEMCountryCodes();
-    const countries = splitLookupOptions(lookupRows);
 
-    const tableData = countries.map((country, index) => {
-        const mapping = emCountries.find(em => em.Mapped == country);
+    const tableData = countries.map(country => {
+        const mapping = emCountries.find(em => em.Mapped_rtbl === country.idCountry);
         return {
-            slNo: index + 1,
-            id: country,
-            description: country,
+            slNo: country.idCountry,
+            id: country.idCountry,
+            description: country.cCountryName,
             status: mapping ? true : false,
             mappedTo: mapping ? mapping.AutoIndex : null,
             mappedDisplayName: mapping ? mapping.DisplayName : null
@@ -387,7 +425,7 @@ const getCountryMapping = async () => {
     });
 
     const unmappedDropdownOptions = emCountries
-        .filter(em => (!em.Mapped || em.Mapped === '') && em.AutoIndex !== 0)
+        .filter(em => (!em.Mapped_rtbl || em.Mapped_rtbl === 0) && em.AutoIndex !== 0)
         .map(em => ({
             AutoIndex: em.AutoIndex,
             DisplayName: em.DisplayName
@@ -401,64 +439,20 @@ const getCountryMapping = async () => {
 };
 
 const updateCountryMapping = async (mappings) => {
-    return await configureRepo.updateEMCountryMapping(mappings);
-};
-
-const getPaymentMapping = async () => {
-    const paymentTypes = await configureRepo.getPaymentTypes();
-    const emPaymentTypes = await configureRepo.getEMPaymentTypeCodes();
-
-    const tableData = paymentTypes.map((payment, index) => {
-        const mapping = emPaymentTypes.find(em => em.Mapped === payment.ExistingMaster);
-        return {
-            slNo: index + 1,
-            id: payment.ExistingMaster,
-            description: payment.ExistingMaster,
-            status: mapping ? true : false,
-            mappedTo: mapping ? mapping.AutoIndex : null,
-            mappedDisplayName: mapping ? mapping.DisplayName : null
-        };
-    });
-
-    const unmappedDropdownOptions = emPaymentTypes
-        .filter(em => (!em.Mapped || em.Mapped === '') && em.AutoIndex !== 0)
-        .map(em => ({
-            AutoIndex: em.AutoIndex,
-            DisplayName: em.DisplayName
-        }));
-
-    return {
-        tableData,
-        dropdownOptions: unmappedDropdownOptions,
-        allEMPaymentTypes: emPaymentTypes
-    };
-};
-
-const updatePaymentMapping = async (mappings) => {
-    return await configureRepo.updateEMPaymentMapping(mappings);
+    return configureRepo.updateEMCountryMapping(mappings);
 };
 
 const getInvoiceTypeMapping = async () => {
-    const lookupRows = await configureRepo.getInvoiceTypeLookup();
+    const trCodes = await configureRepo.getTrCodes();
     const emInvoiceTypes = await configureRepo.getEMInvoiceTypeCodes();
 
-    const lookupOptions = (lookupRows || [])
-        .map((row) => row?.cLookupOptions || '')
-        .join(';');
-
-    const invoiceTypes = lookupOptions
-        .split(';')
-        .map((value) => value.trim())
-        .filter(Boolean);
-
-
-    const tableData = invoiceTypes.map((invoiceType, index) => {
-        const mapping = emInvoiceTypes.find((em) => em.Mapping == invoiceType);
+    const tableData = trCodes.map((trCode, index) => {
+        const mapping = emInvoiceTypes.find(em => em.Mapping == trCode.idTrCodes);
         return {
             slNo: index + 1,
-            id: invoiceType,
-            description: invoiceType,
-            iModule: null,
+            id: trCode.idTrCodes,
+            description: trCode.Description,
+            iModule: trCode.iModule,
             status: mapping ? true : false,
             mappedTo: mapping ? mapping.AutoIndex : null,
             mappedDisplayName: mapping ? mapping.DisplayName : null
@@ -466,8 +460,8 @@ const getInvoiceTypeMapping = async () => {
     });
 
     const unmappedDropdownOptions = emInvoiceTypes
-        .filter((em) => !em.Mapping && em.AutoIndex !== 0)
-        .map((em) => ({
+        .filter(em => !em.Mapping && em.AutoIndex !== 0)
+        .map(em => ({
             AutoIndex: em.AutoIndex,
             DisplayName: em.DisplayName
         }));
@@ -479,34 +473,32 @@ const getInvoiceTypeMapping = async () => {
     };
 };
 
-
 const updateInvoiceTypeMapping = async (mappings) => {
-    return await configureRepo.updateEMInvoiceTypeMapping(mappings);
+    return configureRepo.updateEMInvoiceTypeMapping(mappings);
 };
 
-const getElectronicAddressSchemeMapping = async () => {
-    const lookupRows = await configureRepo.getSchemeIdentifierLookup();
-    const emElectronicAddressSchemes = await configureRepo.getEMElectronicAddressSchemes();
-    const lookupOptions = lookupRows[0]?.cLookupOptions || '';
-    const schemeIdentifiers = lookupOptions
-        .split(';')
-        .map(value => value.trim())
-        .filter(Boolean);
+const getAccountReceivableMapping = async () => {
+    const existingTransactions = await configureRepo.getExistingTransactions();
+    const emInvoiceTypes = await configureRepo.getEMInvoiceTypeCodes();
 
-    const tableData = schemeIdentifiers.map((schemeIdentifier, index) => {
-        const mapping = emElectronicAddressSchemes.find(em => em.Mapped == schemeIdentifier);
+    const tableData = existingTransactions.map((transaction, index) => {
+        const transactionId = transaction.Id === null || transaction.Id === undefined
+            ? ''
+            : String(transaction.Id);
+        const mapping = emInvoiceTypes.find(em => String(em.Mapping ?? '') === transactionId);
+
         return {
             slNo: index + 1,
-            id: schemeIdentifier,
-            description: schemeIdentifier,
+            id: transaction.Id,
+            description: transaction.Type,
             status: mapping ? true : false,
             mappedTo: mapping ? mapping.AutoIndex : null,
             mappedDisplayName: mapping ? mapping.DisplayName : null
         };
     });
 
-    const unmappedDropdownOptions = emElectronicAddressSchemes
-        .filter(em => (!em.Mapped || em.Mapped === '') && em.AutoIndex !== 0)
+    const unmappedDropdownOptions = emInvoiceTypes
+        .filter(em => !em.Mapping && em.AutoIndex !== 0)
         .map(em => ({
             AutoIndex: em.AutoIndex,
             DisplayName: em.DisplayName
@@ -515,37 +507,33 @@ const getElectronicAddressSchemeMapping = async () => {
     return {
         tableData,
         dropdownOptions: unmappedDropdownOptions,
-        allEMElectronicAddressSchemes: emElectronicAddressSchemes
+        allEMAccountReceivableTypes: emInvoiceTypes
     };
 };
 
-const updateElectronicAddressSchemeMapping = async (mappings) => {
-    return await configureRepo.updateEMElectronicAddressSchemeMapping(mappings);
+const updateAccountReceivableMapping = async (mappings) => {
+    return configureRepo.updateEMInvoiceTypeMapping(mappings);
 };
 
-const getObjectIdentifierMapping = async () => {
-    const lookupRows = await configureRepo.getStandardSchemeLookup();
-    const emObjectIdentifiers = await configureRepo.getEMObjectIdentifiers();
-    const lookupOptions = lookupRows[0]?.cLookupOptions || '';
-    const standardSchemes = lookupOptions
-        .split(';')
-        .map(value => value.trim())
-        .filter(Boolean);
+const getUnitMapping = async () => {
+    const units = await configureRepo.getUnits();
+    const emUnits = await configureRepo.getEMUnits();
 
-    const tableData = standardSchemes.map((standardScheme, index) => {
-        const mapping = emObjectIdentifiers.find(em => em.Mapped == standardScheme);
+    const tableData = units.map(unit => {
+        const unitId = String(unit.idUnits ?? '');
+        const mapping = emUnits.find(em => String(em.Mapped ?? '') === unitId);
         return {
-            slNo: index + 1,
-            id: standardScheme,
-            description: standardScheme,
+            slNo: unitId,
+            id: unitId,
+            description: unit.cUnitDescription,
             status: mapping ? true : false,
             mappedTo: mapping ? mapping.AutoIndex : null,
             mappedDisplayName: mapping ? mapping.DisplayName : null
         };
     });
 
-    const unmappedDropdownOptions = emObjectIdentifiers
-        .filter(em => (!em.Mapped || em.Mapped === '') && em.AutoIndex !== 0)
+    const unmappedDropdownOptions = emUnits
+        .filter(em => (!em.Mapped || em.Mapped === 0 || em.Mapped === '0') && em.AutoIndex !== 0)
         .map(em => ({
             AutoIndex: em.AutoIndex,
             DisplayName: em.DisplayName
@@ -554,37 +542,35 @@ const getObjectIdentifierMapping = async () => {
     return {
         tableData,
         dropdownOptions: unmappedDropdownOptions,
-        allEMObjectIdentifiers: emObjectIdentifiers
+        allEMUnits: emUnits
     };
 };
 
-const updateObjectIdentifierMapping = async (mappings) => {
-    return await configureRepo.updateEMObjectIdentifierMapping(mappings);
+const updateUnitMapping = async (mappings) => {
+    return configureRepo.updateEMUnitMapping(mappings);
 };
 
-const getInvoiceTransactionMapping = async () => {
-    const lookupRows = await configureRepo.getInvoiceTransactionTypeLookup();
-    const emInvoiceTransactionTypes = await configureRepo.getEMInvoiceTransactionTypeCodes();
-    const lookupOptions = lookupRows[0]?.cLookupOptions || '';
-    const invoiceTransactionTypes = lookupOptions
-        .split(';')
-        .map(value => value.trim())
-        .filter(Boolean);
+const getCurrencyMapping = async () => {
+    const currencies = await configureRepo.getCurrencies();
+    const emCurrencies = await configureRepo.getEMCurrencyCodes();
 
-    const tableData = invoiceTransactionTypes.map((transaction, index) => {
-        const mapping = emInvoiceTransactionTypes.find(em => em.Mapped === transaction);
+    const tableData = currencies.map(currency => {
+        const currencyLink = currency.CurrencyLink === null || currency.CurrencyLink === undefined
+            ? ''
+            : String(currency.CurrencyLink);
+        const mapping = emCurrencies.find(em => String(em.Mapped ?? '') === currencyLink);
         return {
-            slNo: index + 1,
-            id: transaction,
-            description: transaction,
+            slNo: currency.CurrencyLink,
+            id: currency.CurrencyLink,
+            description: currency.Description,
             status: mapping ? true : false,
             mappedTo: mapping ? mapping.AutoIndex : null,
             mappedDisplayName: mapping ? mapping.DisplayName : null
         };
     });
 
-    const unmappedDropdownOptions = emInvoiceTransactionTypes
-        .filter(em => (!em.Mapped || em.Mapped === '') && em.AutoIndex !== 0)
+    const unmappedDropdownOptions = emCurrencies
+        .filter(em => (!em.Mapped || em.Mapped === 0 || em.Mapped === '0') && em.AutoIndex !== 0)
         .map(em => ({
             AutoIndex: em.AutoIndex,
             DisplayName: em.DisplayName
@@ -593,195 +579,13 @@ const getInvoiceTransactionMapping = async () => {
     return {
         tableData,
         dropdownOptions: unmappedDropdownOptions,
-        allEMInvoiceTransactionTypes: emInvoiceTransactionTypes
+        allEMCurrencies: emCurrencies
     };
 };
 
-const updateInvoiceTransactionMapping = async (mappings) => {
-    return await configureRepo.updateEMInvoiceTransactionMapping(mappings);
+const updateCurrencyMapping = async (mappings) => {
+    return configureRepo.updateEMCurrencyMapping(mappings);
 };
-
-const getCreditNoteReasonMapping = async () => {
-    const lookupRows = await configureRepo.getCreditNoteReasonLookup();
-    const emCreditNoteReasons = await configureRepo.getEMCreditNoteReasons();
-    const lookupOptions = lookupRows[0]?.cLookupOptions || '';
-    const creditNoteReasons = lookupOptions
-        .split(';')
-        .map(value => value.trim())
-        .filter(Boolean);
-
-    const tableData = creditNoteReasons.map((reason, index) => {
-        const mapping = emCreditNoteReasons.find(em => em.Mapped === reason);
-        return {
-            slNo: index + 1,
-            id: reason,
-            description: reason,
-            status: mapping ? true : false,
-            mappedTo: mapping ? mapping.AutoIndex : null,
-            mappedDisplayName: mapping ? mapping.DisplayName : null
-        };
-    });
-
-    const unmappedDropdownOptions = emCreditNoteReasons
-        .filter(em => (!em.Mapped || em.Mapped === '') && em.AutoIndex !== 0)
-        .map(em => ({
-            AutoIndex: em.AutoIndex,
-            DisplayName: em.DisplayName
-        }));
-
-    return {
-        tableData,
-        dropdownOptions: unmappedDropdownOptions,
-        allEMCreditNoteReasons: emCreditNoteReasons
-    };
-};
-
-const updateCreditNoteReasonMapping = async (mappings) => {
-    return await configureRepo.updateEMCreditNoteReasonMapping(mappings);
-};
-
-const getChargesMapping = async () => {
-    const lookupRows = await configureRepo.getChargesReasonLookup();
-    const emChargeCodes = await configureRepo.getEMChargeCodes();
-    const chargeReasons = splitLookupOptions(lookupRows);
-
-    const tableData = chargeReasons.map((reason, index) => {
-        const mapping = emChargeCodes.find(em => em.Mapped === reason);
-        return {
-            slNo: index + 1,
-            id: reason,
-            description: reason,
-            status: mapping ? true : false,
-            mappedTo: mapping ? mapping.AutoIndex : null,
-            mappedDisplayName: mapping ? mapping.DisplayName : null
-        };
-    });
-
-    const unmappedDropdownOptions = emChargeCodes
-        .filter(em => (!em.Mapped || em.Mapped === '') && em.AutoIndex !== 0)
-        .map(em => ({
-            AutoIndex: em.AutoIndex,
-            DisplayName: em.DisplayName
-        }));
-
-    return {
-        tableData,
-        dropdownOptions: unmappedDropdownOptions,
-        allEMChargeCodes: emChargeCodes
-    };
-};
-
-const updateChargesMapping = async (mappings) => {
-    return await configureRepo.updateEMChargeCodeMapping(mappings);
-};
-
-const getTddScopeMapping = async () => {
-    const lookupRows = await configureRepo.getTddScopeLookup();
-    const emTddScopes = await configureRepo.getEMTddScopes();
-    const tddScopes = splitLookupOptions(lookupRows);
-
-    const tableData = tddScopes.map((scope, index) => {
-        const mapping = emTddScopes.find(em => em.Mapped === scope);
-        return {
-            slNo: index + 1,
-            id: scope,
-            description: scope,
-            status: mapping ? true : false,
-            mappedTo: mapping ? mapping.AutoIndex : null,
-            mappedDisplayName: mapping ? mapping.DisplayName : null
-        };
-    });
-
-    const unmappedDropdownOptions = emTddScopes
-        .filter(em => (!em.Mapped || em.Mapped === '') && em.AutoIndex !== 0)
-        .map(em => ({
-            AutoIndex: em.AutoIndex,
-            DisplayName: em.DisplayName
-        }));
-
-    return {
-        tableData,
-        dropdownOptions: unmappedDropdownOptions,
-        allEMTddScopes: emTddScopes
-    };
-};
-
-const updateTddScopeMapping = async (mappings) => {
-    return await configureRepo.updateEMTddScopeMapping(mappings);
-};
-
-const getRcmTypeMapping = async () => {
-    const lookupRows = await configureRepo.getRcmTypeLookup();
-    const emGoodsServiceTypes = await configureRepo.getEMGoodsServiceTypes();
-    const rcmTypes = splitLookupOptions(lookupRows);
-
-    const tableData = rcmTypes.map((rcmType, index) => {
-        const mapping = emGoodsServiceTypes.find(em => em.Mapped === rcmType);
-        return {
-            slNo: index + 1,
-            id: rcmType,
-            description: rcmType,
-            status: mapping ? true : false,
-            mappedTo: mapping ? mapping.AutoIndex : null,
-            mappedDisplayName: mapping ? mapping.DisplayName : null
-        };
-    });
-
-    const unmappedDropdownOptions = emGoodsServiceTypes
-        .filter(em => (!em.Mapped || em.Mapped === '') && em.AutoIndex !== 0)
-        .map(em => ({
-            AutoIndex: em.AutoIndex,
-            DisplayName: em.DisplayName
-        }));
-
-    return {
-        tableData,
-        dropdownOptions: unmappedDropdownOptions,
-        allEMGoodsServiceTypes: emGoodsServiceTypes
-    };
-};
-
-const updateRcmTypeMapping = async (mappings) => {
-    return await configureRepo.updateEMGoodsServiceTypeMapping(mappings);
-};
-
-// --------------
-
-const getExemptReasonMapping = async () => {
-    const lookupRows = await configureRepo.getExemptReasonLookup();
-    const emVATExemptionReasons = await configureRepo.getEMVATExemptionReasons();
-    const exemptReasons = splitLookupOptions(lookupRows);
-
-    const tableData = exemptReasons.map((exemptReason, index) => {
-        const mapping = emVATExemptionReasons.find(em => em.Mapped === exemptReason);
-        return {
-            slNo: index + 1,
-            id: exemptReason,
-            description: exemptReason,
-            status: mapping ? true : false,
-            mappedTo: mapping ? mapping.AutoIndex : null,
-            mappedDisplayName: mapping ? mapping.DisplayName : null
-        };
-    });
-
-    const unmappedDropdownOptions = emVATExemptionReasons
-        .filter(em => (!em.Mapped || em.Mapped === '') && em.AutoIndex !== 0)
-        .map(em => ({
-            AutoIndex: em.AutoIndex,
-            DisplayName: em.DisplayName
-        }));
-
-    return {
-        tableData,
-        dropdownOptions: unmappedDropdownOptions,
-        allEMVATExemptionReasons: emVATExemptionReasons
-    };
-};
-
-const updateExemptReasonMapping = async (mappings) => {
-    return await configureRepo.updateEMVATExemptionReasonMapping(mappings);
-};
-
 
 const getVatMapping = async () => {
     const vat = await configureRepo.getVat();
@@ -817,100 +621,43 @@ const getVatMapping = async () => {
 };
 
 const updateVatMapping = async (mappings) => {
-    return await configureRepo.updateEMVatMapping(mappings);
+    return configureRepo.updateEMVatMapping(mappings);
 };
 
-const normalizePartyPayload = (payload = {}) => ({
-    idCust: payload.idCust,
-    buyerName: payload.buyerName,
-    sellerName: payload.sellerName,
-    tradingName: payload.tradingName,
-    name: payload.name,
-    addressLine1: payload.addressLine1,
-    addressLine2: payload.addressLine2,
-    addressLine3: payload.addressLine3,
-    city: payload.city,
-    postCode: payload.postCode,
-    countrySubdivision: payload.countrySubdivision,
-    countryCode: payload.countryCode,
-    vatIdentifier: payload.vatIdentifier,
-    vatId: payload.vatId,
-    buyerIdentifier: payload.buyerIdentifier,
-    schemeIdentifier: payload.schemeIdentifier,
-    registrationId: payload.registrationId,
-    legalRegistrationIdentifier: payload.legalRegistrationIdentifier,
-    legalSchemeIdentifier: payload.legalSchemeIdentifier,
-    legalRegistrationType: payload.legalRegistrationType,
-    electronicAddress: payload.electronicAddress,
-    electronicSchemeIdentifier: payload.electronicSchemeIdentifier,
-    phone: payload.phone,
-    email: payload.email,
-    contactPoint: payload.contactPoint,
-    contactNumber: payload.contactNumber,
-    contactEmail: payload.contactEmail,
-    commercialTradeLicense: payload.commercialTradeLicense,
-    authorityName: payload.authorityName,
-    emiratesId: payload.emiratesId,
-    passport: payload.passport,
-    passportIssuingCountryCode: payload.passportIssuingCountryCode,
-    cabinetDecision: payload.cabinetDecision
+const emptyMapping = (allKey) => ({
+    tableData: [],
+    dropdownOptions: [],
+    [allKey]: []
 });
 
-const emptyPartyOptions = {
-    electronicSchemeIdentifiers: [],
-    schemeIdentifiers: [],
-    legalSchemeIdentifiers: [],
-    countrySubdivisions: [],
-    countryCodes: [],
-    legalRegistrationTypes: [],
-    passportIssuingCountryCodes: []
-};
+const updateUnsupportedMapping = async () => true;
 
-const createSeller = async (payload) => saveSellerDetails(payload);
+const getPaymentMapping = async () => emptyMapping('allEMPaymentTypes');
+const updatePaymentMapping = updateUnsupportedMapping;
 
-const createBuyer = async (payload) => {
-    const buyerPayload = normalizePartyPayload({
-        ...payload,
-        buyerName: cleanText(payload?.buyerName || payload?.name),
-        tradingName: cleanText(payload?.tradingName || payload?.buyerName || payload?.name),
-        addressLine1: cleanText(payload?.addressLine1),
-        addressLine2: cleanText(payload?.addressLine2),
-        addressLine3: cleanText(payload?.addressLine3),
-        city: cleanText(payload?.city),
-        postCode: cleanText(payload?.postCode),
-        contactPoint: cleanText(payload?.contactPoint),
-        contactNumber: cleanText(payload?.contactNumber || payload?.phone),
-        contactEmail: cleanNullableText(payload?.contactEmail || payload?.email),
-        electronicAddress: cleanNullableText(payload?.electronicAddress),
-        buyerIdentifier: cleanNullableText(payload?.buyerIdentifier),
-        legalRegistrationIdentifier: cleanNullableText(payload?.legalRegistrationIdentifier || payload?.registrationId),
-        vatIdentifier: cleanNullableText(payload?.vatIdentifier || payload?.vatId),
-        countrySubdivision: cleanNullableValue(payload?.countrySubdivision),
-        countryCode: cleanNullableValue(payload?.countryCode),
-        legalRegistrationType: cleanNullableValue(payload?.legalRegistrationType),
-        commercialTradeLicense: cleanNullableText(payload?.commercialTradeLicense),
-        authorityName: cleanNullableText(payload?.authorityName),
-        emiratesId: cleanNullableText(payload?.emiratesId),
-        passport: cleanNullableText(payload?.passport),
-        passportIssuingCountryCode: cleanNullableValue(payload?.passportIssuingCountryCode),
-        cabinetDecision: cleanNullableText(payload?.cabinetDecision)
-    });
-    const buyer = await configureRepo.updateConfigureBuyer(buyerPayload);
-    const options = await configureRepo.getBuyerDropdownOptions();
-    return { buyer: buyer || buyerPayload, options: mapSellerOptions(options) };
-};
+const getElectronicAddressSchemeMapping = async () => emptyMapping('allEMElectronicAddressSchemes');
+const updateElectronicAddressSchemeMapping = updateUnsupportedMapping;
 
-const getBuyers = async () => {
-    return configureRepo.getConfigureBuyers();
-};
+const getObjectIdentifierMapping = async () => emptyMapping('allEMObjectIdentifiers');
+const updateObjectIdentifierMapping = updateUnsupportedMapping;
 
-const getBuyer = async (idCust) => {
-    const options = await configureRepo.getBuyerDropdownOptions();
-    return {
-        buyer: await configureRepo.getConfigureBuyerById(idCust),
-        options: mapSellerOptions(options)
-    };
-};
+const getInvoiceTransactionMapping = async () => emptyMapping('allEMInvoiceTransactionTypes');
+const updateInvoiceTransactionMapping = updateUnsupportedMapping;
+
+const getCreditNoteReasonMapping = async () => emptyMapping('allEMCreditNoteReasons');
+const updateCreditNoteReasonMapping = updateUnsupportedMapping;
+
+const getChargesMapping = async () => emptyMapping('allEMChargeCodes');
+const updateChargesMapping = updateUnsupportedMapping;
+
+const getTddScopeMapping = async () => emptyMapping('allEMTddScopes');
+const updateTddScopeMapping = updateUnsupportedMapping;
+
+const getRcmTypeMapping = async () => emptyMapping('allEMGoodsServiceTypes');
+const updateRcmTypeMapping = updateUnsupportedMapping;
+
+const getExemptReasonMapping = async () => emptyMapping('allEMVATExemptionReasons');
+const updateExemptReasonMapping = updateUnsupportedMapping;
 
 module.exports = {
     getMasters,
@@ -945,6 +692,8 @@ module.exports = {
     updateRcmTypeMapping,
     getExemptReasonMapping,
     updateExemptReasonMapping,
+    getAccountReceivableMapping,
+    updateAccountReceivableMapping,
     getUnitMapping,
     updateUnitMapping,
     getCurrencyMapping,
@@ -954,5 +703,7 @@ module.exports = {
     createSeller,
     createBuyer,
     getBuyers,
-    getBuyer
+    getBuyer,
+    getBuyerDetails,
+    updateBuyerDetails
 };

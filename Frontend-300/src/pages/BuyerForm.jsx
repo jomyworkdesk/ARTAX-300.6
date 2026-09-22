@@ -11,7 +11,9 @@ const initialFormData = {
   idCust: '',
   buyerName: '',
   electronicAddress: '',
+  electronicSchemeIdentifier: null,
   buyerIdentifier: '',
+  schemeIdentifier: null,
   legalRegistrationIdentifier: '',
   legalSchemeIdentifier: null,
   vatIdentifier: '',
@@ -104,7 +106,9 @@ const mapBuyerToForm = (buyer, options) => {
     idCust: buyer.idCust || buyer.id || '',
     buyerName: buyer.buyerName || '',
     electronicAddress: buyer.electronicAddress || '',
+    electronicSchemeIdentifier: findOption(options.electronicSchemeIdentifiers, buyer.electronicSchemeIdentifier),
     buyerIdentifier: buyer.buyerIdentifier || '',
+    schemeIdentifier: findOption(options.schemeIdentifiers, buyer.schemeIdentifier),
     legalRegistrationIdentifier: buyer.legalRegistrationIdentifier || '',
     legalSchemeIdentifier: findOption(options.legalSchemeIdentifiers, buyer.legalSchemeIdentifier),
     vatIdentifier: buyer.vatIdentifier || '',
@@ -237,7 +241,9 @@ const BuyerForm = ({ buyer = null, onSave, onCancel }) => {
           contactNumber: formData.contactNumber,
           contactEmail: formData.contactEmail,
           electronicAddress: formData.electronicAddress,
+          electronicSchemeIdentifier: formData.electronicSchemeIdentifier?.value ?? null,
           buyerIdentifier: formData.buyerIdentifier,
+          schemeIdentifier: formData.schemeIdentifier?.value ?? null,
           legalRegistrationIdentifier: formData.legalRegistrationIdentifier,
           legalSchemeIdentifier: formData.legalSchemeIdentifier?.value ?? null,
           vatIdentifier: formData.vatIdentifier,
@@ -348,10 +354,10 @@ const BuyerForm = ({ buyer = null, onSave, onCancel }) => {
               <label>Buyer Name <span className="required">*</span></label>
               <input type="text" name="buyerName" value={formData.buyerName} onChange={handleInputChange} placeholder="Enter Buyer Name" className="form-input" disabled={!isEditing} />
             </div>
-            {/* <div className="form-group">
+            <div className="form-group">
               <label>Buyer Trading Name</label>
               <input type="text" name="tradingName" value={formData.tradingName} onChange={handleInputChange} placeholder="Enter Trading Name" className="form-input" disabled={!isEditing} />
-            </div> */}
+            </div>
             <div className="form-group">
               <label>VAT Identifier</label>
               <input type="text" name="vatIdentifier" value={formData.vatIdentifier} onChange={handleInputChange} placeholder="Enter VAT Identifier" className="form-input" disabled={!isEditing} />
@@ -378,9 +384,19 @@ const BuyerForm = ({ buyer = null, onSave, onCancel }) => {
               <input type="text" name="legalRegistrationIdentifier" value={formData.legalRegistrationIdentifier} onChange={handleInputChange} placeholder="Enter Legal Identifier" className="form-input" disabled={!isEditing} />
             </div>
 
-            <div className="form-group">
-              <label>Scheme Identifier</label>
-              <Select options={dropdownOptions.legalSchemeIdentifiers} value={formData.legalSchemeIdentifier} onChange={(opt) => handleSelectChange('legalSchemeIdentifier', opt)} styles={selectStyles} placeholder="Select Legal Scheme" isClearable isSearchable isDisabled={!isEditing} />
+            <div className="scheme-identifiers-row">
+              <div className="form-group">
+                <label>Legal Scheme Identifier</label>
+                <Select options={dropdownOptions.legalSchemeIdentifiers} value={formData.legalSchemeIdentifier} onChange={(opt) => handleSelectChange('legalSchemeIdentifier', opt)} styles={selectStyles} placeholder="Select Legal Scheme" isClearable isSearchable isDisabled={!isEditing} />
+              </div>
+              <div className="form-group">
+                <label>Buyer Scheme Identifier</label>
+                <Select options={dropdownOptions.schemeIdentifiers} value={formData.schemeIdentifier} onChange={(opt) => handleSelectChange('schemeIdentifier', opt)} styles={selectStyles} placeholder="Select Scheme Identifier" isClearable isSearchable isDisabled={!isEditing} />
+              </div>
+              <div className="form-group">
+                <label>Electronic Scheme Identifier</label>
+                <Select options={dropdownOptions.electronicSchemeIdentifiers} value={formData.electronicSchemeIdentifier} onChange={(opt) => handleSelectChange('electronicSchemeIdentifier', opt)} styles={selectStyles} placeholder="Select Electronic Scheme" isClearable isSearchable isDisabled={!isEditing} />
+              </div>
             </div>
 
             <div className="form-group full-width divider"></div>

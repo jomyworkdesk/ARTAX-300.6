@@ -88,6 +88,13 @@
   margin: 12px 0;
 }
 
+.scheme-identifiers-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
 .form-group label {
   font-size: 0.9rem;
   font-weight: 500;
@@ -215,15 +222,8 @@
     grid-column: 1 / -1;
   }
 
-   .scheme-identifiers-row {
+  .scheme-identifiers-row {
     grid-template-columns: 1fr;
   }
-
-  .scheme-identifiers-row {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
-}
 
 }

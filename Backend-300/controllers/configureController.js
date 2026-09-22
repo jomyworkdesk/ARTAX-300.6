@@ -50,7 +50,12 @@ const getSellerDetails = asyncHandler(async (req, res) => {
 });
 
 const saveSellerDetails = asyncHandler(async (req, res) => {
+    const { orgId } = req.body;
     const name = req.body?.sellerName || req.body?.name;
+
+    if (orgId === undefined || orgId === null || orgId === '') {
+        return res.status(400).json({ success: false, message: 'orgId is required' });
+    }
 
     if (!name || !String(name).trim()) {
         return res.status(400).json({ success: false, message: 'Seller name is required' });
@@ -270,7 +275,12 @@ const updateVatMapping = asyncHandler(async (req, res) => {
 const createSeller = saveSellerDetails;
 
 const createBuyer = asyncHandler(async (req, res) => {
+    const { idCust, id } = req.body;
     const name = req.body?.buyerName || req.body?.name;
+    if (!idCust && !id) {
+        return res.status(400).json({ success: false, message: 'idCust is required' });
+    }
+
     if (!name || !String(name).trim()) {
         return res.status(400).json({ success: false, message: 'Buyer name is required' });
     }
