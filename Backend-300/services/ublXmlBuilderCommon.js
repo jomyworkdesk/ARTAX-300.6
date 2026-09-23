@@ -41,32 +41,36 @@ const TAX_DATA_PROFILE = {
     mlsTo: "0242:000539-MLS"
 };
 
-const isEmpty = (value) => value === null || value === undefined;
-const hasValue = (value) => !isEmpty(value) && value !== "";
+const isEmpty = (value) =>
+    value === null
+    || value === undefined
+    || (typeof value === "string" && value.trim() === "");
+const hasValue = (value) => !isEmpty(value);
 
 const text = (value) => {
     if (isEmpty(value)) return "";
     if (value instanceof Date) return value.toISOString();
-    return String(value);
+    return String(value).trim();
 };
 
 const decimalText = (value, defaultValue = "") => {
-    if (isEmpty(value) || value === "") return String(defaultValue);
-    const decimal = Number(value);
-    return Number.isFinite(decimal) ? String(value) : String(defaultValue);
+    if (isEmpty(value)) return text(defaultValue);
+    const raw = text(value);
+    const decimal = Number(raw);
+    return Number.isFinite(decimal) ? raw : text(defaultValue);
 };
 
 const dateText = (value) => {
-    if (isEmpty(value) || value === "") return "";
+    if (isEmpty(value)) return "";
     if (value instanceof Date) return value.toISOString().slice(0, 10);
-    const raw = String(value);
+    const raw = text(value);
     return raw.includes("T") ? raw.slice(0, 10) : raw;
 };
 
 const timeText = (value) => {
-    if (isEmpty(value) || value === "") return "";
+    if (isEmpty(value)) return "";
     if (value instanceof Date) return value.toISOString().slice(11, 19);
-    const raw = String(value);
+    const raw = text(value);
     if (/^\d{2}:\d{2}$/.test(raw)) return `${raw}:00`;
     const match = raw.match(/\b(\d{2}:\d{2}:\d{2})(?:\.\d+)?\b/);
     if (match) return match[1];
@@ -98,14 +102,16 @@ const currencyNode = (name, value, currency) =>
 
 const optionalSchemeNode = (name, value, schemeColumn, schemeAttr = "@schemeID") => {
     const attrs = {};
-    if (!isEmpty(schemeColumn) && schemeColumn !== "") attrs[schemeAttr] = text(schemeColumn);
+    if (hasValue(schemeColumn)) attrs[schemeAttr] = text(schemeColumn);
     return node(name, value, attrs);
 };
 
 const compact = (items) => items.filter(Boolean);
 
-const firstFilled = (...values) =>
-    values.find((value) => !isEmpty(value) && value !== "") ?? "";
+const firstFilled = (...values) => {
+    const value = values.find(hasValue);
+    return typeof value === "string" ? value.trim() : value ?? "";
+};
 
 const hasLinkedOutDocument = (source) =>
     hasValue(source?.outDocument) && hasValue(source?.outdoc_id);
@@ -148,16 +154,21 @@ const splitParticipantId = (schemeId, electronicAddress) => {
 };
 
 const cleanEmpty = (value) => {
-    if (value === "" || value === null || value === undefined) return undefined;
+    if (isEmpty(value)) return undefined;
+    if (typeof value === "string") return value.trim();
     if (Array.isArray(value)) {
         const items = value.map(cleanEmpty).filter((item) => item !== undefined);
         return items.length ? items : undefined;
     }
     if (typeof value === "object" && !(value instanceof Date)) {
+        if (Object.prototype.hasOwnProperty.call(value, "#") && isEmpty(value["#"])) {
+            return undefined;
+        }
         const entries = Object.entries(value)
             .map(([key, item]) => [key, cleanEmpty(item)])
             .filter(([, item]) => item !== undefined);
-        return entries.length ? Object.fromEntries(entries) : undefined;
+        const hasContent = entries.some(([key]) => !key.startsWith("@"));
+        return entries.length && hasContent ? Object.fromEntries(entries) : undefined;
     }
     return value;
 };
