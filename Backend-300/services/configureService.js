@@ -523,8 +523,8 @@ const getUnitMapping = async () => {
     const emUnits = await configureRepo.getEMUnits();
 
     const tableData = units.map(unit => {
-        const unitId = String(unit.idUnits ?? '');
-        const mapping = emUnits.find(em => String(em.Mapped ?? '') === unitId);
+        const unitId = String(unit.idUnits ?? '').trim();
+        const mapping = emUnits.find(em => String(em.Mapped ?? '').trim() === unitId);
         return {
             slNo: unitId,
             id: unitId,
@@ -536,7 +536,7 @@ const getUnitMapping = async () => {
     });
 
     const unmappedDropdownOptions = emUnits
-        .filter(em => (!em.Mapped || em.Mapped === 0 || em.Mapped === '0') && em.AutoIndex !== 0)
+        .filter(em => !String(em.Mapped ?? '').trim() && em.AutoIndex !== 0)
         .map(em => ({
             AutoIndex: em.AutoIndex,
             DisplayName: em.DisplayName
@@ -560,8 +560,8 @@ const getCurrencyMapping = async () => {
     const tableData = currencies.map(currency => {
         const currencyLink = currency.CurrencyLink === null || currency.CurrencyLink === undefined
             ? ''
-            : String(currency.CurrencyLink);
-        const mapping = emCurrencies.find(em => String(em.Mapped ?? '') === currencyLink);
+            : String(currency.CurrencyLink).trim();
+        const mapping = emCurrencies.find(em => String(em.Mapped ?? '').trim() === currencyLink);
         return {
             slNo: currency.CurrencyLink,
             id: currency.CurrencyLink,
@@ -573,7 +573,7 @@ const getCurrencyMapping = async () => {
     });
 
     const unmappedDropdownOptions = emCurrencies
-        .filter(em => (!em.Mapped || em.Mapped === 0 || em.Mapped === '0') && em.AutoIndex !== 0)
+        .filter(em => !String(em.Mapped ?? '').trim() && em.AutoIndex !== 0)
         .map(em => ({
             AutoIndex: em.AutoIndex,
             DisplayName: em.DisplayName

@@ -53,7 +53,8 @@ const findOption = (options, value) => {
     return null;
   }
 
-  return options.find((option) => String(option.value) === String(value)) || null;
+  const normalizedValue = String(value).trim();
+  return options.find((option) => String(option.value).trim() === normalizedValue) || null;
 };
 
 const legalRegistrationTypeValues = {
@@ -95,10 +96,22 @@ const normalizeLegalRegistrationTypeOptions = (options) =>
     };
   });
 
-const normalizeDropdownOptions = (options) => ({
-  ...options,
-  legalRegistrationTypes: normalizeLegalRegistrationTypeOptions(options.legalRegistrationTypes || [])
-});
+const normalizeDropdownOptions = (options) => {
+  const normalizedOptions = Object.fromEntries(
+    Object.entries({ ...emptyDropdownOptions, ...options }).map(([key, rows]) => [
+      key,
+      (Array.isArray(rows) ? rows : []).map((option) => ({
+        value: String(option.value ?? option.Value ?? '').trim(),
+        label: String(option.label ?? option.DisplayName ?? option.value ?? option.Value ?? '').trim()
+      }))
+    ])
+  );
+
+  normalizedOptions.legalRegistrationTypes = normalizeLegalRegistrationTypeOptions(
+    normalizedOptions.legalRegistrationTypes
+  );
+  return normalizedOptions;
+};
 
 const mapSellerToForm = (seller, options) => ({
   ...initialFormData,

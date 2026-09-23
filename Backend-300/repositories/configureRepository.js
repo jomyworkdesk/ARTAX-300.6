@@ -529,8 +529,11 @@ const updateEMStateMapping = async (mappings) =>
 
 const getUnits = async () =>
     db.query`
-        SELECT [UNIT] AS [idUnits], [UNIT] AS [cUnitDescription]
+        SELECT DISTINCT
+            RTRIM([UNIT]) AS [idUnits],
+            RTRIM([UNIT]) AS [cUnitDescription]
         FROM [ICUCOD]
+        WHERE NULLIF(RTRIM([UNIT]), '') IS NOT NULL
     `;
 
 const getEMUnits = async () =>
@@ -540,25 +543,27 @@ const getEMUnits = async () =>
     `;
 
 const updateEMUnitMapping = async (mappings) => {
-    const validMappings = mappings.filter((mapping) =>
-        mapping.Mapped !== undefined &&
-        mapping.Mapped !== null &&
-        `${mapping.Mapped}`.trim() !== ""
-    );
+    const validMappings = mappings
+        .map((mapping) => ({
+            ...mapping,
+            AutoIndex: Number(mapping.AutoIndex) || 0,
+            Mapped: String(mapping.Mapped ?? '').trim()
+        }))
+        .filter((mapping) => mapping.Mapped);
 
     return runInTransaction(async (tx) => {
         for (const mapping of validMappings) {
             await tx.execute`
                 UPDATE [EM_UnitOfMeasure_UNECE]
-                SET [Mapped] = ''
-                WHERE [Mapped] = ${mapping.Mapped}
+                SET [Mapped] = NULL
+                WHERE RTRIM([Mapped]) = ${mapping.Mapped}
             `;
         }
 
         for (const mapping of validMappings.filter((item) => item.AutoIndex !== 0)) {
             await tx.execute`
                 UPDATE [EM_UnitOfMeasure_UNECE]
-                SET [Mapped] = ${String(mapping.Mapped)}
+                SET [Mapped] = ${mapping.Mapped}
                 WHERE [AutoIndex] = ${mapping.AutoIndex}
             `;
         }
@@ -569,8 +574,11 @@ const updateEMUnitMapping = async (mappings) => {
 
 const getCurrencies = async () =>
     db.query`
-        SELECT CURID as  [CurrencyLink], CURNAME as [Description]
+        SELECT DISTINCT
+            RTRIM([CURID]) AS [CurrencyLink],
+            RTRIM([CURNAME]) AS [Description]
         FROM [CSCCD]
+        WHERE NULLIF(RTRIM([CURID]), '') IS NOT NULL
     `;
 
 const getEMCurrencyCodes = async () =>
@@ -579,18 +587,26 @@ const getEMCurrencyCodes = async () =>
         FROM [EM_CurrencyCode_ISO4217]
     `;
 
-const updateEMCurrencyMapping = async (mappings) =>
-    runInTransaction(async (tx) => {
-        for (const mapping of mappings) {
+const updateEMCurrencyMapping = async (mappings) => {
+    const validMappings = mappings
+        .map((mapping) => ({
+            ...mapping,
+            AutoIndex: Number(mapping.AutoIndex) || 0,
+            Mapped: String(mapping.Mapped ?? '').trim()
+        }))
+        .filter((mapping) => mapping.Mapped);
+
+    return runInTransaction(async (tx) => {
+        for (const mapping of validMappings) {
             await tx.execute`
                 UPDATE [EM_CurrencyCode_ISO4217]
-                SET [Mapped] = 0,
+                SET [Mapped] = NULL,
                     [ModifiedDate] = GETDATE()
-                WHERE [Mapped] = ${mapping.Mapped}
+                WHERE RTRIM([Mapped]) = ${mapping.Mapped}
             `;
         }
 
-        for (const mapping of mappings.filter((item) => item.AutoIndex !== 0)) {
+        for (const mapping of validMappings.filter((item) => item.AutoIndex !== 0)) {
             await tx.execute`
                 UPDATE [EM_CurrencyCode_ISO4217]
                 SET [Mapped] = ${mapping.Mapped},
@@ -601,6 +617,7 @@ const updateEMCurrencyMapping = async (mappings) =>
 
         return true;
     });
+};
 
 const getRtblCountries = async () =>
     db.query`

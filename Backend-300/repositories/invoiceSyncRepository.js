@@ -325,7 +325,8 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
         FROM [E_InvoiceQueue] EQ
         INNER JOIN OEINVH OE ON EQ.AutoIndex = OE.INVUNIQ
         INNER JOIN OEINVD OD ON OE.INVUNIQ = OD.INVUNIQ
-        LEFT JOIN EM_UnitOfMeasure_UNECE UOM ON OD.BASEUNIT = UOM.Mapped
+        LEFT JOIN EM_UnitOfMeasure_UNECE UOM
+            ON LTRIM(RTRIM(OD.BASEUNIT)) = LTRIM(RTRIM(UOM.Mapped))
         WHERE (${docFilter})
           AND EQ.DocType = 4
     `);
@@ -441,7 +442,8 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
         FROM E_InvoiceQueue EQ
         INNER JOIN OECRDH CR ON EQ.AutoIndex = CR.CRDUNIQ
         INNER JOIN OECRDD OD ON CR.CRDUNIQ = OD.CRDUNIQ
-        LEFT JOIN EM_UnitOfMeasure_UNECE UOM ON OD.BASEUNIT = UOM.Mapped
+        LEFT JOIN EM_UnitOfMeasure_UNECE UOM
+            ON LTRIM(RTRIM(OD.BASEUNIT)) = LTRIM(RTRIM(UOM.Mapped))
         WHERE (${docFilter}) AND EQ.DocType = 1
     `);
 

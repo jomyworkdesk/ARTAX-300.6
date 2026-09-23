@@ -223,7 +223,15 @@ rootClient.withTransaction = async (callback) => {
         await transaction.commit();
         return result;
     } catch (error) {
-        await transaction.rollback();
+        // SQL Server can abort and roll back the transaction before this handler runs.
+        // Preserve the original SQL error instead of replacing it with rollback EABORT.
+        if (!transaction._aborted) {
+            try {
+                await transaction.rollback();
+            } catch (rollbackError) {
+                if (rollbackError?.code !== "EABORT") throw rollbackError;
+            }
+        }
         throw error;
     }
 };
@@ -278,7 +286,13 @@ rootClient.forDatabase = (databaseName) => {
                 await transaction.commit();
                 return result;
             } catch (error) {
-                await transaction.rollback();
+                if (!transaction._aborted) {
+                    try {
+                        await transaction.rollback();
+                    } catch (rollbackError) {
+                        if (rollbackError?.code !== "EABORT") throw rollbackError;
+                    }
+                }
                 throw error;
             }
         }

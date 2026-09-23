@@ -446,16 +446,7 @@ const Configure = () => {
     fetchMasters();
     fetchStateMapping();
     fetchCountryMapping();
-    fetchPaymentMapping();
     fetchInvoiceTypeMapping();
-    fetchElectronicAddressSchemeMapping();
-    fetchObjectIdentifierMapping();
-    fetchInvoiceTransactionMapping();
-    fetchCreditNoteReasonMapping();
-    fetchChargesMapping();
-    fetchTddScopeMapping();
-    fetchRcmTypeMapping();
-    fetchExemptReasonMapping();
     fetchCurrencyMapping();
     fetchUnitMapping();
     fetchVatMapping();
@@ -773,7 +764,7 @@ const Configure = () => {
     try {
       const mappings = Object.keys(stateSelections).map(id => ({
         AutoIndex: stateSelections[id] || 0,
-        Mapping: id
+        Mapping: parseInt(id, 10)
       }));
 
       const response = await apiFetch(`${CONFIGURE_API_URL}/state-mapping`, {
@@ -795,7 +786,7 @@ const Configure = () => {
     try {
       const mappings = Object.keys(countrySelections).map(id => ({
         AutoIndex: countrySelections[id] || 0,
-        Mapping: id
+        Mapping: parseInt(id, 10)
       }));
 
       const response = await apiFetch(`${CONFIGURE_API_URL}/country-mapping`, {
@@ -1016,7 +1007,7 @@ const Configure = () => {
     try {
       const mappings = Object.keys(unitSelections).map(id => ({
         AutoIndex: unitSelections[id] || 0,
-        Mapped: parseInt(id, 10)
+        Mapped: String(id).trim()
       }));
 
       const response = await apiFetch(`${CONFIGURE_API_URL}/unit-mapping`, {
@@ -1038,7 +1029,7 @@ const Configure = () => {
     try {
       const mappings = Object.keys(currencySelections).map(id => ({
         AutoIndex: currencySelections[id] || 0,
-        Mapped: parseInt(id, 10)
+        Mapped: String(id).trim()
       }));
 
       const response = await apiFetch(`${CONFIGURE_API_URL}/currency-mapping`, {
@@ -1190,7 +1181,7 @@ const Configure = () => {
       <div className="configure-tables-container">
 
         {/* STATE MASTER TABLE */}
-        <div className="configure-card">
+        {/* <div className="configure-card">
           <div className="card-header">
             <h2>State Master</h2>
             {masters.stateMaster && (
@@ -1261,10 +1252,10 @@ const Configure = () => {
               </table>
             </div>
           )}
-        </div>
+        </div> */}
 
         {/* COUNTRY MASTER TABLE */}
-        <div className="configure-card">
+        {/* <div className="configure-card">
           <div className="card-header">
             <h2>Country Master</h2>
             {masters.countryMaster && (
@@ -1335,10 +1326,10 @@ const Configure = () => {
               </table>
             </div>
           )}
-        </div>
+        </div> */}
 
         {/* PAYMENT MASTER TABLE */}
-        <div className="configure-card">
+        {/* <div className="configure-card">
           <div className="card-header">
             <h2>Payment Master</h2>
             {masters.paymentMaster && (
@@ -1409,7 +1400,7 @@ const Configure = () => {
               </table>
             </div>
           )}
-        </div>
+        </div> */}
 
         {/* GENERAL LEDGER TYPE MASTER TABLE */}
         {/* <div className="configure-card">
@@ -1708,7 +1699,7 @@ const Configure = () => {
         </div>
 
         {/* ELECTRONIC ADDRESS SCHEME MASTER TABLE */}
-        <div className="configure-card">
+        {/* <div className="configure-card">
           <div className="card-header">
             <h2>Electronic Address Scheme Master</h2>
             {masters.electronicAddressSchemeMaster && (
@@ -1779,7 +1770,7 @@ const Configure = () => {
               </table>
             </div>
           )}
-        </div>
+        </div> */}
 
         {/* OBJECT IDENTIFIER MASTER TABLE 
         <div className="configure-card">
@@ -1857,7 +1848,7 @@ const Configure = () => {
         */}
 
         {/* INVOICE TRANSACTION MASTER TABLE */}
-        <div className="configure-card">
+        {/* <div className="configure-card">
           <div className="card-header">
             <h2>Invoice Transaction Master</h2>
             {masters.invoiceTransactionMaster && (
@@ -1928,10 +1919,10 @@ const Configure = () => {
               </table>
             </div>
           )}
-        </div>
+        </div> */}
 
         {/* CREDIT NOTE REASON MASTER TABLE */}
-        <div className="configure-card">
+        {/* <div className="configure-card">
           <div className="card-header">
             <h2>Credit Note Reason Master</h2>
             {masters.creditNoteReasonMaster && (
@@ -2002,10 +1993,10 @@ const Configure = () => {
               </table>
             </div>
           )}
-        </div>
+        </div> */}
 
         {/* CHARGES MASTER TABLE */}
-        <div className="configure-card">
+        {/* <div className="configure-card">
           <div className="card-header">
             <h2>Charges Master</h2>
             {masters.chargesMaster && (
@@ -2076,10 +2067,10 @@ const Configure = () => {
               </table>
             </div>
           )}
-        </div>
+        </div> */}
 
         {/* TDD SCOPE MASTER TABLE */}
-        <div className="configure-card">
+        {/* <div className="configure-card">
           <div className="card-header">
             <h2>TDD Scope Master</h2>
             {masters.tddScopeMaster && (
@@ -2150,10 +2141,10 @@ const Configure = () => {
               </table>
             </div>
           )}
-        </div>
+        </div> */}
 
         {/* RCM TYPE MASTER TABLE */}
-        <div className="configure-card">
+        {/* <div className="configure-card">
           <div className="card-header">
             <h2>Rcm Type Master</h2>
             {masters.rcmTypeMaster && (
@@ -2224,10 +2215,10 @@ const Configure = () => {
               </table>
             </div>
           )}
-        </div>
+        </div> */}
 
           {/* Exempt Reason MASTER TABLE */}
-        <div className="configure-card">
+        {/* <div className="configure-card">
           <div className="card-header">
             <h2>Exempt Reason Master</h2>
             {masters.exemptReasonMaster && (
@@ -2298,7 +2289,7 @@ const Configure = () => {
               </table>
             </div>
           )}
-        </div>
+        </div> */}
 
         {/* Currency MASTER TABLE */}
         <div className="configure-card">
