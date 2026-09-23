@@ -1049,10 +1049,15 @@ const Configure = () => {
 
   const saveVatMapping = async () => {
     try {
-      const mappings = Object.keys(vatSelections).map(id => ({
-        AutoIndex: vatSelections[id] || 0,
-        Mapped: parseInt(id, 10)
-      }));
+      const mappings = Object.keys(vatSelections).map(id => {
+        const row = vatTableData.find(item => String(item.id) === String(id));
+
+        return {
+          AutoIndex: vatSelections[id] || 0,
+          AUTHORITY: row?.authority || 'TAXAED',
+          Mapped: String(row?.classCode ?? id).trim()
+        };
+      });
 
       const response = await apiFetch(`${CONFIGURE_API_URL}/vat-mapping`, {
         method: 'PUT',

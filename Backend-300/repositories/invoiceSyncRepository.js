@@ -1,5 +1,8 @@
 const db = require("../db");
 const SYNC_BATCH_SIZE = 2;
+const SPEC_IDENTIFIER = "urn:peppol:pint:billing-1@ae-1";
+const BUSINESS_PROCESS_TYPE = "urn:peppol:bis:billing";
+const VAT_TAX_SCHEME_CODE = "VAT";
 
 const buildSqlStringList = (values) =>
     values
@@ -195,10 +198,10 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
             CS.PassportIssuingCountry AS SellerPassportCountryCode,
             CS.LegalRegistrationType AS SellerLegalRegistrationType,
             CO.CONTACT AS SellerContactPoint,
-            CS.ContactEmail AS SellerContactEmail,
+            CAST(NULL AS VARCHAR(255)) AS SellerContactEmail,
             CO.PHONE AS SellerContactPhone
         FROM CSCOM CO
-        LEFT JOIN E_Seller CS ON CO.ORGID = CS.OrgID
+        OUTER APPLY (SELECT TOP (1) * FROM E_Seller) CS
         ORDER BY CO.ORGID
     `);
 
@@ -303,6 +306,7 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
           AND EQ.DocType = 4
     `);
 
+
     const lineRows = await client.queryUnsafe(`
         SELECT
             EQ.QueueID AS QueueID,
@@ -325,8 +329,7 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
         FROM [E_InvoiceQueue] EQ
         INNER JOIN OEINVH OE ON EQ.AutoIndex = OE.INVUNIQ
         INNER JOIN OEINVD OD ON OE.INVUNIQ = OD.INVUNIQ
-        LEFT JOIN EM_UnitOfMeasure_UNECE UOM
-            ON LTRIM(RTRIM(OD.BASEUNIT)) = LTRIM(RTRIM(UOM.Mapped))
+        LEFT JOIN EM_UnitOfMeasure_UNECE UOM ON OD.BASEUNIT = UOM.Mapped
         WHERE (${docFilter})
           AND EQ.DocType = 4
     `);
@@ -442,8 +445,7 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
         FROM E_InvoiceQueue EQ
         INNER JOIN OECRDH CR ON EQ.AutoIndex = CR.CRDUNIQ
         INNER JOIN OECRDD OD ON CR.CRDUNIQ = OD.CRDUNIQ
-        LEFT JOIN EM_UnitOfMeasure_UNECE UOM
-            ON LTRIM(RTRIM(OD.BASEUNIT)) = LTRIM(RTRIM(UOM.Mapped))
+        LEFT JOIN EM_UnitOfMeasure_UNECE UOM ON OD.BASEUNIT = UOM.Mapped
         WHERE (${docFilter}) AND EQ.DocType = 1
     `);
 
@@ -495,6 +497,8 @@ const upsertInvoiceRow = async (client = db, row) => {
             UPDATE E_Invoicing
             SET invoice_issue_date = ${row.InvoiceIssueDate},
                 vat_tax_point_date = ${row.InvoiceIssueDate},
+                vat_cat_tax_scheme_code = ${VAT_TAX_SCHEME_CODE},
+                item_tax_scheme = ${VAT_TAX_SCHEME_CODE},
                 actual_delivery_date = ${row.ActualDeliveryDate},
                 invoice_issue_time = ${row.InvoiceIssueTime},
                 invoice_period_start = ${invoicePeriod.start},
@@ -614,6 +618,8 @@ const upsertInvoiceRow = async (client = db, row) => {
                 amount_due = ${decimals.amount_due},
                 vat_cat_taxable_amt = ${decimals.vat_cat_taxable_amt},
                 vat_cat_tax_amt = ${decimals.vat_cat_tax_amt},
+                spec_identifier = ${SPEC_IDENTIFIER},
+                business_process_type = ${BUSINESS_PROCESS_TYPE},
                 vat_cat_rate = ${decimals.vat_cat_rate},
                 DocType = ${row.DocType},
                 EInvoiceType = ${row.EInvoiceType},
@@ -625,6 +631,11 @@ const upsertInvoiceRow = async (client = db, row) => {
         ELSE
         BEGIN
             INSERT INTO E_Invoicing (
+
+                spec_identifier,
+                business_process_type,
+                vat_cat_tax_scheme_code,
+                item_tax_scheme,
                 unique_identifier_no,
                 invoice_issue_date,
                 vat_tax_point_date,
@@ -755,6 +766,10 @@ const upsertInvoiceRow = async (client = db, row) => {
                 updated_at
             )
             VALUES (
+               ${SPEC_IDENTIFIER},
+                ${BUSINESS_PROCESS_TYPE},
+                ${VAT_TAX_SCHEME_CODE},
+                ${VAT_TAX_SCHEME_CODE},
                 ${row.ReferenceNumber},
                 ${row.InvoiceIssueDate},
                 ${row.InvoiceIssueDate},

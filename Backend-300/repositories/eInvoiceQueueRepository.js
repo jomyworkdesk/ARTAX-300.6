@@ -37,34 +37,33 @@ const markSentByInvoiceNumber = async ({ invNumber, docType, instanceIdentifier 
 const markArtaxErrorByInvoiceNumber = async ({ invNumber, docType, errorMessage }) => {
     if (!invNumber) return 0;
 
-    const updateInvNumArtaxErrorStatus = async () => {
-        if (docType === null || docType === undefined) {
+    const updateSageArtaxErrorStatus = async () => {
+        if (docType === null || docType === undefined || Number(docType) === 4) {
             await db.execute`
-                UPDATE I
-                SET   ucIDSOrdEinvoiceStatus = ${normalizeText("Error")},
-                      ucIDCrnEinvoiceStatus = ${normalizeText("Error")}
-                FROM InvNum I
-                INNER JOIN E_InvoiceQueue q ON I.InvNumber = q.InvNumber AND (
-                    (I.DocType = q.DocType) OR (I.DocType IS NULL AND q.DocType IS NULL)
-                )
-                WHERE q.InvNumber = ${normalizeText(invNumber)}
-                  AND q.[Status] IN (6)
+                UPDATE oeo
+                SET oeo.[VALUE] = ${normalizeText("Error")}
+                FROM OEINVHO oeo
+                INNER JOIN OEINVH oe ON oe.INVUNIQ = oeo.INVUNIQ
+                INNER JOIN E_InvoiceQueue q ON q.InvNumber = oe.INVNUMBER
+                WHERE oeo.OPTFIELD = 'EINVOICESTAT'
+                  AND q.DocType = 4
+                  AND q.InvNumber = ${normalizeText(invNumber)}
+                  AND q.[Status] = 6
             `;
-            return;
         }
 
-        await db.execute`
-            UPDATE I
-            SET   ucIDSOrdEinvoiceStatus = ${normalizeText("Error")},
-                  ucIDCrnEinvoiceStatus = ${normalizeText("Error")}
-            FROM InvNum I
-            INNER JOIN E_InvoiceQueue q ON I.InvNumber = q.InvNumber AND (
-                (I.DocType = q.DocType) OR (I.DocType IS NULL AND q.DocType IS NULL)
-            )
-            WHERE q.InvNumber = ${normalizeText(invNumber)}
-              AND q.[Status] IN (6)
-              AND q.DocType = ${docType}
-        `;
+        if (docType === null || docType === undefined || Number(docType) === 1) {
+            await db.execute`
+                UPDATE oeo
+                SET oeo.[VALUE] = ${normalizeText("Error")}
+                FROM OECRDHO oeo
+                INNER JOIN E_InvoiceQueue q ON q.AutoIndex = oeo.CRDUNIQ
+                WHERE oeo.OPTFIELD = 'CNEINVSTATUS'
+                  AND q.DocType = 1
+                  AND q.InvNumber = ${normalizeText(invNumber)}
+                  AND q.[Status] = 6
+            `;
+        }
     };
 
     if (docType === null || docType === undefined) {
@@ -78,7 +77,7 @@ const markArtaxErrorByInvoiceNumber = async ({ invNumber, docType, errorMessage 
             WHERE InvNumber = ${normalizeText(invNumber)}
         `;
 
-        await updateInvNumArtaxErrorStatus();
+        await updateSageArtaxErrorStatus();
         return affected || 0;
     }
 
@@ -93,7 +92,7 @@ const markArtaxErrorByInvoiceNumber = async ({ invNumber, docType, errorMessage 
           AND DocType = ${docType}
     `;
 
-    await updateInvNumArtaxErrorStatus();
+    await updateSageArtaxErrorStatus();
     return affected || 0;
 };
 
@@ -229,17 +228,28 @@ const markResponseByInstanceIdentifier = async ({ instanceIdentifier, isSuccess 
         WHERE [instanceIdentifier] = ${normalizeText(instanceIdentifier)}
     `;
 
-    // Update InvNum status fields (statuses 3 (success) and 4 (failed)) to human-readable values
+    const statusLabel = isSuccess ? "Success" : "Failed";
+
+    // Mirror Taxilla's final result to the matching Sage optional field.
     await db.execute`
-        UPDATE I
-        SET   ucIDSOrdEinvoiceStatus = ${isSuccess ? normalizeText("Success") : normalizeText("Failed")},
-              ucIDCrnEinvoiceStatus = ${isSuccess ? normalizeText("Success") : normalizeText("Failed")}
-        FROM InvNum I
-        INNER JOIN E_InvoiceQueue q ON I.InvNumber = q.InvNumber AND (
-            (I.DocType = q.DocType) OR (I.DocType IS NULL AND q.DocType IS NULL)
-        )
-        WHERE q.[instanceIdentifier] = ${normalizeText(instanceIdentifier)}
-          AND q.[Status] IN (3,4)
+        UPDATE oeo
+        SET oeo.[VALUE] = ${normalizeText(statusLabel)}
+        FROM OEINVHO oeo
+        INNER JOIN OEINVH oe ON oe.INVUNIQ = oeo.INVUNIQ
+        INNER JOIN E_InvoiceQueue q ON q.InvNumber = oe.INVNUMBER
+        WHERE oeo.OPTFIELD = 'EINVOICESTAT'
+          AND q.[instanceIdentifier] = ${normalizeText(instanceIdentifier)}
+          AND q.DocType = 4
+    `;
+
+    await db.execute`
+        UPDATE oeo
+        SET oeo.[VALUE] = ${normalizeText(statusLabel)}
+        FROM OECRDHO oeo
+        INNER JOIN E_InvoiceQueue q ON q.AutoIndex = oeo.CRDUNIQ
+        WHERE oeo.OPTFIELD = 'CNEINVSTATUS'
+          AND q.[instanceIdentifier] = ${normalizeText(instanceIdentifier)}
+          AND q.DocType = 1
     `;
 
     return affected || 0;

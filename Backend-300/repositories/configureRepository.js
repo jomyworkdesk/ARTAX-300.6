@@ -699,34 +699,49 @@ const updateEMInvoiceTypeMapping = async (mappings) =>
 
 const getVat = async () =>
     db.query`
-        SELECT [idTaxRate], [Description], [TaxRate]
-        FROM [TaxRate]
+        SELECT
+            RTRIM([AUTHORITY]) AS [AUTHORITY],
+            CAST([CLASS] AS NVARCHAR(50)) AS [CLASS],
+            RTRIM([DESC]) AS [DESC]
+        FROM [TXCLASS]
+        WHERE [AUTHORITY] = 'TAXAED'
+          AND [CLASSTYPE] = 1
+          AND [CLASSAXIS] = 1
     `;
 
 const getEMVat = async () =>
     db.query`
-        SELECT [AutoIndex], [Mapped], [DisplayName], [Description], [ModifiedDate]
+        SELECT [AutoIndex], [AUTHORITY], [Mapped], [Value], [DisplayName], [Description], [IsActive], [CreatedDate], [ModifiedDate]
         FROM [EM_VATCategoryCode]
     `;
 
 const updateEMVatMapping = async (mappings) => {
-    const validMappings = mappings.filter((mapping) =>
-        Number.isInteger(mapping.Mapped)
-    );
+    const validMappings = mappings
+        .map((mapping) => ({
+            ...mapping,
+            AutoIndex: Number(mapping.AutoIndex) || 0,
+            AUTHORITY: String(mapping.AUTHORITY ?? 'TAXAED').trim(),
+            Mapped: String(mapping.Mapped ?? '').trim()
+        }))
+        .filter((mapping) => mapping.AUTHORITY && mapping.Mapped);
 
     return runInTransaction(async (tx) => {
         for (const mapping of validMappings) {
             await tx.execute`
                 UPDATE [EM_VATCategoryCode]
-                SET [Mapped] = 0
-                WHERE [Mapped] = ${mapping.Mapped}
+                SET [Mapped] = 0,
+                    [ModifiedDate] = GETDATE()
+                WHERE RTRIM([AUTHORITY]) = ${mapping.AUTHORITY}
+                  AND RTRIM(CAST([Mapped] AS NVARCHAR(50))) = ${mapping.Mapped}
             `;
         }
 
         for (const mapping of validMappings.filter((item) => item.AutoIndex !== 0)) {
             await tx.execute`
                 UPDATE [EM_VATCategoryCode]
-                SET [Mapped] = ${mapping.Mapped}
+                SET [AUTHORITY] = ${mapping.AUTHORITY},
+                    [Mapped] = ${mapping.Mapped},
+                    [ModifiedDate] = GETDATE()
                 WHERE [AutoIndex] = ${mapping.AutoIndex}
             `;
         }

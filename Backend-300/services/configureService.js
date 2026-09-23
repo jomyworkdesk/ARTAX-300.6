@@ -595,31 +595,39 @@ const getVatMapping = async () => {
     const emVat = await configureRepo.getEMVat();
 
     const tableData = vat.map(v => {
-        const mapping = emVat.find(em => em.Mapped === v.idTaxRate);
+        const authority = String(v.AUTHORITY ?? '').trim();
+        const classCode = String(v.CLASS ?? '').trim();
+        const mapping = emVat.find(em =>
+            String(em.AUTHORITY ?? '').trim() === authority &&
+            String(em.Mapped ?? '').trim() === classCode
+        );
+
         return {
-            slNo: v.idTaxRate,
-            id: v.idTaxRate,
-            description: joinLabelParts(v.Description, v.TaxRate),
+            slNo: classCode,
+            id: classCode,
+            authority,
+            classCode,
+            description: v.DESC,
             status: mapping ? true : false,
             mappedTo: mapping ? mapping.AutoIndex : null,
-            mappedDisplayName: mapping ? joinLabelParts(mapping.DisplayName, mapping.Description) : null
+            mappedDisplayName: mapping ? mapping.DisplayName : null
         };
     });
 
     const unmappedDropdownOptions = emVat
-        .filter(em => (!em.Mapped || em.Mapped === 0) && em.AutoIndex !== 0)
+        .filter(em => {
+            const mapped = String(em.Mapped ?? '').trim();
+            return (!mapped || mapped === '0') && em.AutoIndex !== 0;
+        })
         .map(em => ({
             AutoIndex: em.AutoIndex,
-            DisplayName: joinLabelParts(em.DisplayName, em.Description)
+            DisplayName: em.DisplayName
         }));
 
     return {
         tableData,
         dropdownOptions: unmappedDropdownOptions,
-        allEMVat: emVat.map(em => ({
-            ...em,
-            DisplayName: joinLabelParts(em.DisplayName, em.Description)
-        }))
+        allEMVat: emVat
     };
 };
 
