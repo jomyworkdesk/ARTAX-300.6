@@ -4,6 +4,7 @@ import { API_BASE_URL, apiFetch } from '../services/apiService';
 import './Master.css';
 
 const CONFIGURE_API_URL = `${API_BASE_URL}/configure`;
+const getVatRowKey = (row) => `${String(row?.authority ?? '').trim()}::${String(row?.classCode ?? row?.id ?? '').trim()}`;
 
 const Configure = () => {
   const [masters, setMasters] = useState({ stateMaster: false, countryMaster: false, paymentMaster: false, generalLedgerMaster: false, accountReceivableMaster: false, accountPayableMaster: false, otherInvoiceTypeMaster: false, electronicAddressSchemeMaster: false, objectIdentifierMaster: false, invoiceTransactionMaster: false, creditNoteReasonMaster: false, chargesMaster: false, tddScopeMaster: false, rcmTypeMaster: false, currencyMaster: false, unitMaster: false, vatMaster: false, exemptReasonMaster: false });
@@ -432,7 +433,7 @@ const Configure = () => {
         const initialSelections = {};
         result.data.tableData.forEach(item => {
           if (item.mappedTo) {
-            initialSelections[item.id] = item.mappedTo;
+            initialSelections[getVatRowKey(item)] = item.mappedTo;
           }
         });
         setVatSelections(initialSelections);
@@ -1050,11 +1051,11 @@ const Configure = () => {
   const saveVatMapping = async () => {
     try {
       const mappings = Object.keys(vatSelections).map(id => {
-        const row = vatTableData.find(item => String(item.id) === String(id));
+        const row = vatTableData.find(item => getVatRowKey(item) === id);
 
         return {
           AutoIndex: vatSelections[id] || 0,
-          AUTHORITY: row?.authority || 'TAXAED',
+          AUTHORITY: row?.authority,
           Mapped: String(row?.classCode ?? id).trim()
         };
       });
@@ -2487,20 +2488,20 @@ const Configure = () => {
                 </thead>
                 <tbody>
                   {vatTableData.map((row, index) => (
-                    <tr key={row.id}>
+                    <tr key={getVatRowKey(row)}>
                       <td>{index + 1}</td>
                       <td>{row.description}</td>
                       <td>
-                        <span className={`status-badge ${row.status || vatSelections[row.id] ? 'mapped' : 'not-mapped'}`}>
-                          {row.status || vatSelections[row.id] ? 'Mapped' : 'Not Mapped'}
+                        <span className={`status-badge ${row.status || vatSelections[getVatRowKey(row)] ? 'mapped' : 'not-mapped'}`}>
+                          {row.status || vatSelections[getVatRowKey(row)] ? 'Mapped' : 'Not Mapped'}
                         </span>
                       </td>
                       <td>
                         {isVatEditing ? (
                           <Select
-                            options={getSelectOptions(vatDropdownOptions, vatSelections[row.id], vatSelections, allVatOptions)}
-                            value={getSelectValue(vatSelections[row.id], getSelectOptions(vatDropdownOptions, vatSelections[row.id], vatSelections, allVatOptions))}
-                            onChange={(option) => handleVatSelectionChange(row.id, option)}
+                            options={getSelectOptions(vatDropdownOptions, vatSelections[getVatRowKey(row)], vatSelections, allVatOptions)}
+                            value={getSelectValue(vatSelections[getVatRowKey(row)], getSelectOptions(vatDropdownOptions, vatSelections[getVatRowKey(row)], vatSelections, allVatOptions))}
+                            onChange={(option) => handleVatSelectionChange(getVatRowKey(row), option)}
                             isClearable={true}
                             isSearchable={true}
                             placeholder="Select mapping..."
@@ -2508,7 +2509,7 @@ const Configure = () => {
                             menuPortalTarget={document.body}
                           />
                         ) : (
-                          <span>{row.mappedDisplayName || (vatSelections[row.id] && allVatOptions.find(o => o.AutoIndex === vatSelections[row.id])?.DisplayName) || '-'}</span>
+                          <span>{row.mappedDisplayName || (vatSelections[getVatRowKey(row)] && allVatOptions.find(o => o.AutoIndex === vatSelections[getVatRowKey(row)])?.DisplayName) || '-'}</span>
                         )}
                       </td>
                     </tr>

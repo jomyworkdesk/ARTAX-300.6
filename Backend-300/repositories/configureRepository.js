@@ -1,5 +1,11 @@
 const db = require("../db");
 
+const VAT_AUTHORITIES = [
+    "TAXEUR",
+    "TAXAED"
+];
+const DEFAULT_VAT_AUTHORITY = VAT_AUTHORITIES[0];
+
 const getMasterMetadata = (type) => {
     const displayNameMap = {
         "State Master": "StateMaster",
@@ -698,16 +704,19 @@ const updateEMInvoiceTypeMapping = async (mappings) =>
     });
 
 const getVat = async () =>
-    db.query`
+    db.queryStatement(
+        `
         SELECT
             RTRIM([AUTHORITY]) AS [AUTHORITY],
             CAST([CLASS] AS NVARCHAR(50)) AS [CLASS],
             RTRIM([DESC]) AS [DESC]
         FROM [TXCLASS]
-        WHERE [AUTHORITY] = 'TAXAED'
+        WHERE RTRIM([AUTHORITY]) IN (${VAT_AUTHORITIES.map((_, index) => `@p${index}`).join(", ")})
           AND [CLASSTYPE] = 1
           AND [CLASSAXIS] = 1
-    `;
+    `,
+        VAT_AUTHORITIES
+    );
 
 const getEMVat = async () =>
     db.query`
@@ -720,7 +729,7 @@ const updateEMVatMapping = async (mappings) => {
         .map((mapping) => ({
             ...mapping,
             AutoIndex: Number(mapping.AutoIndex) || 0,
-            AUTHORITY: String(mapping.AUTHORITY ?? 'TAXAED').trim(),
+            AUTHORITY: String(mapping.AUTHORITY ?? DEFAULT_VAT_AUTHORITY).trim(),
             Mapped: String(mapping.Mapped ?? '').trim()
         }))
         .filter((mapping) => mapping.AUTHORITY && mapping.Mapped);
