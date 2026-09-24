@@ -369,7 +369,7 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
             OE1.VALUE AS CreditNoteReasonCode,
             CR.INVNUMBER AS PrecedingInvoiceRef,
             CONVERT(VARCHAR(10), TRY_CONVERT(DATE, CONVERT(VARCHAR(8), CR.INVDATE), 112), 23) AS PrecedingInvoiceDate,
-            CR.CRDITAXTOT AS InvTotTax,
+            CR.CRDETAXTOT AS InvTotTax,
             CR.CRDNET AS InvTotExcl,
             CR.CRDNETWTX AS InvTotIncl,
 
@@ -436,8 +436,9 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
             OD.TBASE1 AS LineExtensionAmount,
             OD.[DESC] AS ItemName,
             OD.[DESC] AS ItemDescription,
-            OD.PRICELIST AS ItemVatCategory,
-            OD.PRICELIST AS ItemVatPrice,
+            VAT.Value AS VatCategory,
+            VAT.Value AS ItemVatCategory,
+            OD.TRATE1 AS ItemVatPrice,
             UOM.Value AS UOMCode,
             OD.QTYSHIPPED AS ItemPriceBaseQty,
             OD.TBASE1 AS PriceExcl,
@@ -448,6 +449,7 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
         INNER JOIN OECRDH CR ON EQ.AutoIndex = CR.CRDUNIQ
         INNER JOIN OECRDD OD ON CR.CRDUNIQ = OD.CRDUNIQ
         LEFT JOIN EM_UnitOfMeasure_UNECE UOM ON OD.BASEUNIT = UOM.Mapped
+        LEFT JOIN EM_VATCategoryCode VAT ON OD.TCLASS1 = VAT.Mapped AND OD.TAUTH1 = VAT.AUTHORITY
         WHERE (${docFilter}) AND EQ.DocType = 1
     `);
 
