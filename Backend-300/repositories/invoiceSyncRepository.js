@@ -99,7 +99,7 @@ const buildDecimalValues = (row) => ({
     doc_charge_vat_rate: toDecimal(row.DocChargeVatRate),
     calculation_rate: toDecimal(row.CalculationRate),
     invoice_total_tax_amt: toDecimal(row.InvTotTax),
-    vat_cat_taxable_amt: toDecimal(row.LineTotal),
+    vat_cat_taxable_amt: toDecimal(row.InvTotExcl),
     vat_cat_tax_amt: toDecimal(row.LineTax),
     vat_cat_rate: toDecimal(row.ItemVatPrice),
     invoice_total_vat_tax_currency: toDecimal(row.InvTotTax),
@@ -122,8 +122,8 @@ const buildDecimalValues = (row) => ({
     item_vat_rate: toDecimal(row.ItemVatPrice),
     item_price_base_qty: toDecimal(row.ItemPriceBaseQty, 1),
     item_price_discount: toDecimal(row.ItemPriceDiscount),
-    item_gross_price: toDecimal(row.LineTotal),
-    invoice_line_amt_aed: toDecimal(row.LineTotal),
+    item_gross_price: toDecimal(row.ItemGrossPrice),
+    invoice_line_amt_aed: toDecimal(row.LineAmountAed),
     vat_line_amt_aed: toDecimal(row.LineTax)
 });
 
@@ -323,13 +323,21 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
             OD.TRATE1 AS ItemVatPrice,
             UOM.Value AS UOMCode,
             OD.QTYSHIPPED AS ItemPriceBaseQty,
-            OD.TBASE1 AS PriceExcl,
+            OD.UNITPRICE AS PriceExcl,
+            OD.INVDISC AS ItemPriceDiscount,
             OD.TBASE1 AS LineNet,
             OD.TAMOUNT1 AS LineTax,
-            OD.EXTINVMISC AS LineTotal
+            OD.TBASE1 + OD.TAMOUNT1 AS LineAmountAed,
+            OD.UNITPRICE AS ItemGrossPrice,
+            OD.EXTINVMISC AS LineTotal,
+            CASE WHEN OD.DISCPER > 0 THEN DISC.VALUE ELSE NULL END AS LineAllowReason,
+            CASE WHEN OD.DISCPER > 0 THEN OD.INVDISC ELSE 0 END AS LineAllowAmount,
+            CASE WHEN OD.DISCPER > 0 THEN OD.DISCPER ELSE 0 END AS LineAllowPercent,
+            CASE WHEN OD.DISCPER > 0 THEN OD.EXTINVMISC ELSE 0 END AS LineAllowBaseAmount
         FROM [E_InvoiceQueue] EQ
         INNER JOIN OEINVH OE ON EQ.AutoIndex = OE.INVUNIQ
         INNER JOIN OEINVD OD ON OE.INVUNIQ = OD.INVUNIQ
+        LEFT JOIN OEINVHO DISC ON OD.INVUNIQ = DISC.INVUNIQ AND DISC.OPTFIELD = 'DISCOUNTREAS'
         LEFT JOIN EM_UnitOfMeasure_UNECE UOM ON OD.BASEUNIT = UOM.Mapped
         LEFT JOIN EM_VATCategoryCode VAT ON OD.TCLASS1 = VAT.Mapped AND OD.TAUTH1 = VAT.AUTHORITY
         WHERE (${docFilter})
@@ -444,6 +452,8 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
             OD.TBASE1 AS PriceExcl,
             OD.TBASE1 AS LineNet,
             OD.TAMOUNT1 AS LineTax,
+            OD.TBASE1 + OD.TAMOUNT1 AS LineAmountAed,
+            OD.EXTCRDMISC AS ItemGrossPrice,
             OD.EXTCRDMISC AS LineTotal
         FROM E_InvoiceQueue EQ
         INNER JOIN OECRDH CR ON EQ.AutoIndex = CR.CRDUNIQ
@@ -489,6 +499,7 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
 const upsertInvoiceRow = async (client = db, row) => {
     const decimals = buildDecimalValues(row);
     const invoicePeriod = getInvoicePeriod(row.InvoiceIssueDate);
+    const lineChargeIndicator = decimals.line_allow_percent > 0 ? false : null;
 
     await client.execute`
         IF EXISTS (
@@ -574,7 +585,9 @@ const upsertInvoiceRow = async (client = db, row) => {
                 rounding_amount = ${decimals.rounding_amount},
                 invoiced_qty = ${decimals.invoiced_qty},
                 invoice_line_net_amt = ${decimals.invoice_line_net_amt},
+                line_allow_reason = ${row.LineAllowReason},
                 line_allow_percent = ${decimals.line_allow_percent},
+                charge_indicator = ${lineChargeIndicator},
                 line_allow_amount = ${decimals.line_allow_amount},
                 line_allow_base_amount = ${decimals.line_allow_base_amount},
                 line_charge_percent = ${decimals.line_charge_percent},
@@ -715,7 +728,9 @@ const upsertInvoiceRow = async (client = db, row) => {
                 invoice_line_id,
                 invoiced_qty,
                 invoice_line_net_amt,
+                line_allow_reason,
                 line_allow_percent,
+                charge_indicator,
                 line_allow_amount,
                 line_allow_base_amount,
                 line_charge_percent,
@@ -849,7 +864,9 @@ const upsertInvoiceRow = async (client = db, row) => {
                 ${row.InvoiceLineIdentifier},
                 ${decimals.invoiced_qty},
                 ${decimals.invoice_line_net_amt},
+                ${row.LineAllowReason},
                 ${decimals.line_allow_percent},
+                ${lineChargeIndicator},
                 ${decimals.line_allow_amount},
                 ${decimals.line_allow_base_amount},
                 ${decimals.line_charge_percent},
