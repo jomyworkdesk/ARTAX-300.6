@@ -1,4 +1,3 @@
-This XML file does not appear to have any style information associated with it. The document tree is shown below.
 <StandardBusinessDocument xmlns="http://www.unece.org/cefact/namespaces/StandardBusinessDocumentHeader" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.unece.org/cefact/namespaces/StandardBusinessDocumentHeader https://docs.peppol.eu/poacc/billing/3.0/files/xsd/openpeppol-sbdh-1.3.xsd">
 <StandardBusinessDocumentHeader>
 <HeaderVersion>1.0</HeaderVersion>
@@ -11,9 +10,9 @@ This XML file does not appear to have any style information associated with it. 
 <DocumentIdentification>
 <Standard>urn:oasis:names:specification:ubl:schema:xsd:Invoice-2</Standard>
 <TypeVersion>2.1</TypeVersion>
-<InstanceIdentifier>ML23IN00000272-2026-09-24-1790338572074</InstanceIdentifier>
+<InstanceIdentifier>ML23IN00000272-2026-09-24-1790340117477</InstanceIdentifier>
 <Type>Invoice</Type>
-<CreationDateAndTime>2026-09-25T16:16:12</CreationDateAndTime>
+<CreationDateAndTime>2026-09-25T16:41:57</CreationDateAndTime>
 </DocumentIdentification>
 <BusinessScope>
 <Scope>
@@ -170,6 +169,13 @@ This XML file does not appear to have any style information associated with it. 
 <cbc:StartDate>2026-09-01</cbc:StartDate>
 <cbc:EndDate>2026-09-30</cbc:EndDate>
 </cac:InvoicePeriod>
+<cac:AllowanceCharge>
+<cbc:ChargeIndicator>false</cbc:ChargeIndicator>
+<cbc:AllowanceChargeReason>Document discount</cbc:AllowanceChargeReason>
+<cbc:MultiplierFactorNumeric>7.5</cbc:MultiplierFactorNumeric>
+<cbc:Amount currencyID="AED">150</cbc:Amount>
+<cbc:BaseAmount currencyID="AED">2000</cbc:BaseAmount>
+</cac:AllowanceCharge>
 <cac:Item>
 <cbc:Description>CARBON CLIP PINCE CHEVEUX X4</cbc:Description>
 <cbc:Name>CARBON CLIP PINCE CHEVEUX X4</cbc:Name>
@@ -183,10 +189,10 @@ This XML file does not appear to have any style information associated with it. 
 </cac:Item>
 <cac:Price>
 <cbc:PriceAmount currencyID="AED">200</cbc:PriceAmount>
-<cbc:BaseQuantity unitCode="EA">10</cbc:BaseQuantity>
+<cbc:BaseQuantity unitCode="EA">1</cbc:BaseQuantity>
 <cac:AllowanceCharge>
 <cbc:ChargeIndicator>false</cbc:ChargeIndicator>
-<cbc:Amount currencyID="AED">0</cbc:Amount>
+<cbc:Amount currencyID="AED">150</cbc:Amount>
 <cbc:BaseAmount currencyID="AED">200</cbc:BaseAmount>
 </cac:AllowanceCharge>
 </cac:Price>
