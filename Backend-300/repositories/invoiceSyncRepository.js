@@ -99,7 +99,7 @@ const buildDecimalValues = (row) => ({
     doc_charge_vat_rate: toDecimal(row.DocChargeVatRate),
     calculation_rate: toDecimal(row.CalculationRate),
     invoice_total_tax_amt: toDecimal(row.InvTotTax),
-    vat_cat_taxable_amt: toDecimal(row.InvTotExcl),
+    vat_cat_taxable_amt: toDecimal(row.PriceExcl) * toDecimal(row.InvoicedQuantity),
     vat_cat_tax_amt: toDecimal(row.LineTax),
     vat_cat_rate: toDecimal(row.ItemVatPrice),
     invoice_total_vat_tax_currency: toDecimal(row.InvTotTax),
