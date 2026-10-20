@@ -98,12 +98,12 @@ const buildDecimalValues = (row) => ({
     doc_charge_base_amount: toDecimal(row.DocChargeBaseAmount),
     doc_charge_vat_rate: toDecimal(row.DocChargeVatRate),
     calculation_rate: toDecimal(row.CalculationRate),
-    invoice_total_tax_amt: toDecimal(row.InvTotTax),
-    vat_cat_taxable_amt: toDecimal(row.LineExtensionAmount),
-    vat_cat_tax_amt: toDecimal(row.LineTax),
+    invoice_total_tax_amt: toDecimal(row.InvoiceTotalTaxAmount ?? row.InvTotTax),
+    vat_cat_taxable_amt: toDecimal(row.VatCatTaxableAmount ?? row.LineExtensionAmount),
+    vat_cat_tax_amt: toDecimal(row.VatCatTaxAmount ?? row.LineTax),
     vat_cat_rate: toDecimal(row.ItemVatPrice),
     invoice_total_vat_tax_currency: toDecimal(row.InvTotTax),
-    invoice_line_net_total: toDecimal(row.InvTotExcl),
+    invoice_line_net_total: toDecimal(row.InvoiceLineNetTotal ?? row.InvTotExcl),
     invoice_total_without_tax: toDecimal(row.InvTotExcl),
     invoice_total_with_tax: toDecimal(row.InvTotIncl),
     total_doc_allowances: toDecimal(row.TotalDocAllowances),
@@ -112,7 +112,7 @@ const buildDecimalValues = (row) => ({
     rounding_amount: toDecimal(row.RoundingAmount),
     amount_due: toDecimal(row.InvTotIncl),
     invoiced_qty: toDecimal(row.InvoicedQuantity),
-    invoice_line_net_amt: toDecimal(row.LineExtensionAmount),
+    invoice_line_net_amt: toDecimal(row.VatCatTaxableAmount ?? row.LineExtensionAmount),
     line_allow_percent: toDecimal(row.LineAllowPercent),
     line_allow_amount: toDecimal(row.LineAllowAmount),
     line_allow_base_amount: toDecimal(row.LineAllowBaseAmount),
@@ -123,8 +123,9 @@ const buildDecimalValues = (row) => ({
     item_price_base_qty: toDecimal(row.ItemPriceBaseQty, 1),
     item_price_discount: toDecimal(row.ItemPriceDiscount),
     item_gross_price: toDecimal(row.ItemGrossPrice),
-    invoice_line_amt_aed: toDecimal(row.LineAmountAed),
-    vat_line_amt_aed: toDecimal(row.LineTax)
+    invoice_line_amt_aed: toDecimal(row.VatCatTaxableAmount ?? row.LineExtensionAmount)
+        + toDecimal(row.VatCatTaxAmount ?? row.LineTax),
+    vat_line_amt_aed: toDecimal(row.VatCatTaxAmount ?? row.LineTax)
 });
 
 const lockPendingQueue = async (client = db) => {
@@ -241,8 +242,18 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
             CAST(NULL AS VARCHAR(100)) AS PrecedingInvoiceRef,
             CAST(NULL AS VARCHAR(10)) AS PrecedingInvoiceDate,
             OE.INVETAXTOT AS InvTotTax,
+            OE.TEAMOUNT1 AS InvoiceTotalTaxAmount,
+            OE.INVDISCBAS AS InvoiceLineNetTotal,
             OE.INVNET AS InvTotExcl,
             OE.INVNETWTX AS InvTotIncl,
+            CASE WHEN OE.INVDISCPER > 0 THEN DISC.VALUE ELSE NULL END AS DocAllowReason,
+            CASE WHEN OE.INVDISCPER > 0 THEN OE.INVDISCPER ELSE 0 END AS DocAllowPercent,
+            CASE WHEN OE.INVDISCPER > 0 THEN OE.INVDISCAMT ELSE 0 END AS DocAllowAmount,
+            CASE WHEN OE.INVDISCPER > 0 THEN OE.INVDISCBAS ELSE 0 END AS DocAllowBaseAmount,
+            CASE WHEN OE.INVDISCPER > 0 THEN 'S' ELSE NULL END AS DocAllowVatCatCode,
+            CASE WHEN OE.INVDISCPER > 0 THEN 5.00 ELSE 0 END AS DocAllowVatRate,
+            CASE WHEN OE.INVDISCPER > 0 THEN 'VAT' ELSE NULL END AS DocAllowTaxSchemeCode,
+            CASE WHEN OE.INVDISCPER > 0 THEN OE.INVDISCAMT ELSE 0 END AS TotalDocAllowances,
 
             CU1.VALUE AS BuyerElectronicAddress,
             CU2.VALUE AS BuyerElectronicSchemeId,
@@ -291,6 +302,7 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
         LEFT JOIN OEINVHO OE8 ON EQ.AutoIndex = OE8.INVUNIQ AND OE8.OPTFIELD = 'PAYEEREG'
         LEFT JOIN OEINVHO OE9 ON EQ.AutoIndex = OE9.INVUNIQ AND OE9.OPTFIELD = 'PAYEESCHEMEI'
         LEFT JOIN OEINVHO OE10 ON EQ.AutoIndex = OE10.INVUNIQ AND OE10.OPTFIELD = 'PAYMENTMODE'
+        LEFT JOIN OEINVHO DISC ON OE.INVUNIQ = DISC.INVUNIQ AND DISC.OPTFIELD = 'DISCOUNTREAS'
         LEFT JOIN ARCUSO CU1 ON CU.IDCUST = CU1.IDCUST AND CU1.OPTFIELD = 'ELECTRONICAD'
         LEFT JOIN ARCUSO CU2 ON CU.IDCUST = CU2.IDCUST AND CU2.OPTFIELD = 'SCHEMEIDENTI'
         LEFT JOIN ARCUSO CU3 ON CU.IDCUST = CU3.IDCUST AND CU3.OPTFIELD = 'BUYERIDENTIF'
@@ -330,6 +342,8 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
             OD.TBASE1 + OD.TAMOUNT1 AS LineAmountAed,
             OD.UNITPRICE AS ItemGrossPrice,
             OD.EXTINVMISC AS LineTotal,
+            OD.EXTINVMISC - OD.INVDISC AS VatCatTaxableAmount,
+            (OD.EXTINVMISC - OD.INVDISC) * OD.TRATE1 / 100.0 AS VatCatTaxAmount,
             CASE WHEN OD.DISCPER > 0 THEN DISC.VALUE ELSE NULL END AS LineAllowReason,
             CASE WHEN OD.DISCPER > 0 THEN OD.INVDISC ELSE 0 END AS LineAllowAmount,
             CASE WHEN OD.DISCPER > 0 THEN OD.DISCPER ELSE 0 END AS LineAllowPercent,
@@ -499,6 +513,7 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
 const upsertInvoiceRow = async (client = db, row) => {
     const decimals = buildDecimalValues(row);
     const invoicePeriod = getInvoicePeriod(row.InvoiceIssueDate);
+    const docAllowanceIndicator = decimals.doc_allow_percent > 0 ? "false" : null;
     const lineChargeIndicator = decimals.line_allow_percent > 0 ? false : null;
 
     await client.execute`
@@ -570,10 +585,14 @@ const upsertInvoiceRow = async (client = db, row) => {
                 payment_means_type_code = ${row.PaymentType},
                 vat_cat_code = ${row.VatCategory},
                 contract_value = ${decimals.contract_value},
+                syntax_binding_qualifier = ${docAllowanceIndicator},
+                doc_allow_reason = ${row.DocAllowReason ?? null},
                 doc_allow_percent = ${decimals.doc_allow_percent},
                 doc_allow_amount = ${decimals.doc_allow_amount},
                 doc_allow_base_amount = ${decimals.doc_allow_base_amount},
+                doc_allow_vat_cat_code = ${row.DocAllowVatCatCode ?? null},
                 doc_allow_vat_rate = ${decimals.doc_allow_vat_rate},
+                doc_allow_tax_scheme_code = ${row.DocAllowTaxSchemeCode ?? null},
                 doc_charge_percent = ${decimals.doc_charge_percent},
                 doc_charge_amount = ${decimals.doc_charge_amount},
                 doc_charge_base_amount = ${decimals.doc_charge_base_amount},
@@ -712,10 +731,14 @@ const upsertInvoiceRow = async (client = db, row) => {
                 payment_means_type_code,
                 vat_cat_code,
                 contract_value,
+                syntax_binding_qualifier,
+                doc_allow_reason,
                 doc_allow_percent,
                 doc_allow_amount,
                 doc_allow_base_amount,
+                doc_allow_vat_cat_code,
                 doc_allow_vat_rate,
+                doc_allow_tax_scheme_code,
                 doc_charge_percent,
                 doc_charge_amount,
                 doc_charge_base_amount,
@@ -848,10 +871,14 @@ const upsertInvoiceRow = async (client = db, row) => {
                 ${row.PaymentType},
                 ${row.VatCategory},
                 ${decimals.contract_value},
+                ${docAllowanceIndicator},
+                ${row.DocAllowReason ?? null},
                 ${decimals.doc_allow_percent},
                 ${decimals.doc_allow_amount},
                 ${decimals.doc_allow_base_amount},
+                ${row.DocAllowVatCatCode ?? null},
                 ${decimals.doc_allow_vat_rate},
+                ${row.DocAllowTaxSchemeCode ?? null},
                 ${decimals.doc_charge_percent},
                 ${decimals.doc_charge_amount},
                 ${decimals.doc_charge_base_amount},
