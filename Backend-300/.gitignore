@@ -8,3 +8,5 @@ build/
 Artax_ui/
 .pkg-cache/
 
+.env
+.env copy
