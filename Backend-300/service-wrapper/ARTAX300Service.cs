@@ -33,13 +33,13 @@ namespace ARTAX200Control
             List<Process> running = GetRunningAppProcesses();
             if (running.Count > 0)
             {
-                return "ARTAX-200 is already running. PID: " + JoinProcessIds(running);
+                return "ARTAX-300 is already running. PID: " + JoinProcessIds(running);
             }
 
             string appPath = GetAppPath();
             if (!File.Exists(appPath))
             {
-                throw new FileNotFoundException("ARTAX-200 engine was not found in the same folder as this app.", appPath);
+                throw new FileNotFoundException("ARTAX-300 engine was not found in the same folder as this app.", appPath);
             }
 
             var info = new ProcessStartInfo
@@ -53,10 +53,10 @@ namespace ARTAX200Control
             Process process = Process.Start(info);
             if (process == null)
             {
-                throw new InvalidOperationException("ARTAX-200 could not be started.");
+                throw new InvalidOperationException("ARTAX-300 could not be started.");
             }
 
-            return "ARTAX-200 started. PID: " + process.Id;
+            return "ARTAX-300 started. PID: " + process.Id;
         }
 
         internal static string StopApp()
@@ -64,7 +64,7 @@ namespace ARTAX200Control
             List<Process> running = GetRunningAppProcesses();
             if (running.Count == 0)
             {
-                return "ARTAX-200 is already stopped.";
+                return "ARTAX-300 is already stopped.";
             }
 
             foreach (Process process in running)
@@ -80,7 +80,7 @@ namespace ARTAX200Control
                 }
             }
 
-            return "ARTAX-200 stopped.";
+            return "ARTAX-300 stopped.";
         }
 
         internal static string RestartApp()
@@ -94,10 +94,10 @@ namespace ARTAX200Control
             List<Process> running = GetRunningAppProcesses();
             if (running.Count == 0)
             {
-                return "ARTAX-200 status: Stopped";
+                return "ARTAX-300 status: Stopped";
             }
 
-            return "ARTAX-200 status: Running. PID: " + JoinProcessIds(running);
+            return "ARTAX-300 status: Running. PID: " + JoinProcessIds(running);
         }
 
         internal static string GetEngineUrl()
@@ -262,7 +262,7 @@ namespace ARTAX200Control
 
         public ControlForm()
         {
-            Text = "ARTAX-200 Controller";
+            Text = "ARTAX-300 Controller";
             StartPosition = FormStartPosition.CenterScreen;
             MinimumSize = new Size(680, 470);
             Size = new Size(760, 520);
@@ -297,7 +297,7 @@ namespace ARTAX200Control
                 AutoSize = true,
                 Font = new Font(Font.FontFamily, 18F, FontStyle.Bold),
                 ForeColor = Color.White,
-                Text = "ARTAX-200 Controller",
+                Text = "ARTAX-300 Controller",
                 Location = new Point(22, 14)
             };
 
@@ -306,7 +306,7 @@ namespace ARTAX200Control
                 AutoSize = true,
                 Font = new Font(Font.FontFamily, 9.5F, FontStyle.Regular),
                 ForeColor = Color.FromArgb(207, 216, 226),
-                Text = "Start, stop, and monitor the local ARTAX-200 engine",
+                Text = "Start, stop, and monitor the local ARTAX-300 engine",
                 Location = new Point(24, 52)
             };
 
@@ -501,7 +501,7 @@ namespace ARTAX200Control
                 statusLabel.Text = (isRunning ? "Running" : "Stopped") + " - " + ARTAX200ControlApp.GetEngineUrl();
                 statusLabel.ForeColor = isRunning ? RunningColor : StoppedColor;
                 statusStripe.BackColor = isRunning ? RunningColor : StoppedColor;
-                statusDetailLabel.Text = statusText.Replace("ARTAX-200 status: ", "");
+                statusDetailLabel.Text = statusText.Replace("ARTAX-300 status: ", "");
             }
             catch (Exception ex)
             {
