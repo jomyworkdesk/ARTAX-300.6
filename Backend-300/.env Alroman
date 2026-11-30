@@ -14,11 +14,11 @@ NODE_ENV=development
 JWT_SECRET=Jomy@1234
 
 # Taxilla Peppol API
-TAXILLA_TOKEN_URL=https://qa.entransact.taxilla.com/accesspoint/v1/token
-TAXILLA_OUTBOUND_URL=https://qa.entransact.taxilla.com/accesspoint/v1/outbound
-TAXILLA_INSTANCE_IDENTIFIERS_URL=https://qa.entransact.taxilla.com/accesspoint/v1/instance-identifiers
-TAXILLA_TRANSACTIONS_URL=https://qa.entransact.taxilla.com/accesspoint/v1/transactions/INBOUND/{instanceIdentifier}
-TAXILLA_ARTIFACT_STREAM_URL=https://qa.entransact.taxilla.com/accesspoint/v1/artifacts/transaction-stream
+TAXILLA_TOKEN_URL=https://uat.entransact.taxilla.com/accesspoint/v1/token
+TAXILLA_OUTBOUND_URL=https://uat.entransact.taxilla.com/accesspoint/v1/outbound
+TAXILLA_INSTANCE_IDENTIFIERS_URL=https://uat.entransact.taxilla.com/accesspoint/v1/instance-identifiers
+TAXILLA_TRANSACTIONS_URL=https://uat.entransact.taxilla.com/accesspoint/v1/transactions/INBOUND/{instanceIdentifier}
+TAXILLA_ARTIFACT_STREAM_URL=https://uat.entransact.taxilla.com/accesspoint/v1/artifacts/transaction-stream
 
 #-- Alroman Peppol ID
 TAXILLA_CLIENT_ID=al-roman-technologies-llc-78192
