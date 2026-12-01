@@ -186,9 +186,6 @@ const LINE_VAT_CATEGORY_MANDATORY_FIELDS = {
     AE: [
         ["goods_service_type", "Type of goods or services"]
     ],
-    Z: [
-        ["vat_exempt_reason_text", "VAT exemption reason text"]
-    ],
     E: [
         ["vat_exempt_reason_code", "VAT exemption reason code"]
     ]

@@ -1,8 +1,9 @@
 const db = require("../db");
 
 const VAT_AUTHORITIES = [
-    "TAXEUR",
-    "TAXAED"
+    "VAT",
+    "TAXAED",
+    "USD"
 ];
 const DEFAULT_VAT_AUTHORITY = VAT_AUTHORITIES[0];
 
