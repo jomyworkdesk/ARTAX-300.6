@@ -1107,6 +1107,18 @@ const Configure = () => {
     return options.find(o => o.value === currentSelection) || null;
   };
 
+  const getUnitSelectProps = (currentSelection) => {
+    const selectedUnit = allUnitOptions.find(unit => unit.AutoIndex === currentSelection);
+    const selectedCode = String(selectedUnit?.Value ?? '').trim();
+    const value = selectedUnit ? { value: selectedUnit.AutoIndex, label: selectedUnit.DisplayName } : null;
+    const options = unitDropdownOptions.map(unit => {
+      if (value && unit.Value === selectedCode) return value;
+      return { value: unit.AutoIndex, label: unit.DisplayName };
+    });
+
+    return { options: [{ value: 'none', label: 'None' }, ...options], value };
+  };
+
   // Custom styles for react-select
   const selectStyles = {
     control: (base, state) => ({
@@ -2425,8 +2437,7 @@ const Configure = () => {
                       <td>
                         {isUnitEditing ? (
                           <Select
-                            options={getSelectOptions(unitDropdownOptions, unitSelections[row.id], unitSelections, allUnitOptions)}
-                            value={getSelectValue(unitSelections[row.id], getSelectOptions(unitDropdownOptions, unitSelections[row.id], unitSelections, allUnitOptions))}
+                            {...getUnitSelectProps(unitSelections[row.id])}
                             onChange={(option) => handleUnitSelectionChange(row.id, option)}
                             isClearable={true}
                             isSearchable={true}

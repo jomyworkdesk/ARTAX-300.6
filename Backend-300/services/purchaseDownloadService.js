@@ -146,7 +146,9 @@ const getInstanceIdentifiers = async ({ token, startDate, endDate }) => {
     const url = new URL(TAXILLA_INSTANCE_IDENTIFIERS_URL);
     url.searchParams.set("startDate", startDate);
     url.searchParams.set("endDate", endDate);
-    url.searchParams.set("status", "SUCCESS");
+    url.searchParams.set("status", "Success");
+    url.searchParams.set("pagingState", "1");
+    url.searchParams.set("fetchSize", "100");
 
     const response = await fetchTaxilla(url.toString(), {
         method: "GET",

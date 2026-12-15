@@ -1,4 +1,5 @@
 const db = require("../db");
+const invoicePdfDisplayFields = require("./invoicePdfDisplayFields");
 
 const PURCHASE_TABLE = "E_Purchase";
 const IN_DOCUMENT_TABLE = "E_InvoiceinDocument";
@@ -435,6 +436,7 @@ const getPurchaseDetails = async (documentNumber, invoiceTypeCode) => {
         `SELECT
             ${selectableColumns.join(",\n            ")},
             ${inDocumentColumns.join(",\n            ")},
+            ${invoicePdfDisplayFields},
             ${documentNumberExpression} AS [InvoiceNumber],
             e.[invoice_issue_date] AS [InvoiceIssueDate],
             e.[payment_due_date] AS [InvoicePaymentDueDate],

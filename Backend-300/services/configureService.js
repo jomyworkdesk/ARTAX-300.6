@@ -535,16 +535,24 @@ const getUnitMapping = async () => {
         };
     });
 
-    const unmappedDropdownOptions = emUnits
-        .filter(em => !String(em.Mapped ?? '').trim() && em.AutoIndex !== 0)
-        .map(em => ({
-            AutoIndex: em.AutoIndex,
-            DisplayName: em.DisplayName
-        }));
+    const dropdownOptionsByValue = new Map();
+    for (const em of emUnits) {
+        const value = String(em.Value ?? '').trim();
+        if (!value || em.AutoIndex === 0) continue;
+
+        const existing = dropdownOptionsByValue.get(value);
+        if (!existing || em.AutoIndex < existing.AutoIndex) {
+            dropdownOptionsByValue.set(value, {
+                AutoIndex: em.AutoIndex,
+                DisplayName: em.DisplayName,
+                Value: value
+            });
+        }
+    }
 
     return {
         tableData,
-        dropdownOptions: unmappedDropdownOptions,
+        dropdownOptions: [...dropdownOptionsByValue.values()],
         allEMUnits: emUnits
     };
 };

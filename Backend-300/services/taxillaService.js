@@ -115,7 +115,7 @@ const fetchTaxilla = async (url, options, label) => {
 
 const normalizeKey = (key) => String(key).replace(/[_\-\s]/g, "").toLowerCase();
 
-const findValue = (source, aliases) => {
+const findField = (source, aliases) => {
     if (!source || typeof source !== "object") return null;
 
     const normalizedAliases = aliases.map(normalizeKey);
@@ -127,7 +127,7 @@ const findValue = (source, aliases) => {
 
         for (const [key, value] of Object.entries(current)) {
             if (normalizedAliases.includes(normalizeKey(key))) {
-                return value;
+                return { parent: current, key, value };
             }
 
             if (value && typeof value === "object") {
@@ -137,6 +137,11 @@ const findValue = (source, aliases) => {
     }
 
     return null;
+};
+
+const findValue = (source, aliases) => {
+    const field = findField(source, aliases);
+    return field ? field.value : null;
 };
 
 const getTokenField = (data, aliases) => findValue(data, aliases);
@@ -454,6 +459,11 @@ const sendXmlWithToken = async ({ xml, token, createdBy, invNumber, docType }) =
     }, "Taxilla outbound");
 
     const data = await parseResponseBody(response);
+    const statusField = findField(data, ["status"]);
+    if (typeof statusField?.value === "string" && statusField.value.trim().toUpperCase() === "BYPASSED") {
+        statusField.parent[statusField.key] = "SUCCESS";
+    }
+
     const responseLog = buildResponseLogPayload({
         body: data,
         response,

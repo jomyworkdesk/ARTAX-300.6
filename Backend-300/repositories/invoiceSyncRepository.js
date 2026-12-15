@@ -246,6 +246,7 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
             OE.INVDISCBAS AS InvoiceLineNetTotal,
             OE.INVNET AS InvTotExcl,
             OE.INVNETWTX AS InvTotIncl,
+            CONVERT(VARCHAR(40), CAST(OE.INVNETWTX * OE.INRATE AS DECIMAL(38, 2))) AS InvoiceTotalWithTaxAed,
             CASE WHEN OE.INVDISCPER > 0 THEN DISC.VALUE ELSE NULL END AS DocAllowReason,
             CASE WHEN OE.INVDISCPER > 0 THEN OE.INVDISCPER ELSE 0 END AS DocAllowPercent,
             CASE WHEN OE.INVDISCPER > 0 THEN OE.INVDISCAMT ELSE 0 END AS DocAllowAmount,
@@ -513,6 +514,10 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
 const upsertInvoiceRow = async (client = db, row) => {
     const decimals = buildDecimalValues(row);
     const invoicePeriod = getInvoicePeriod(row.InvoiceIssueDate);
+    const isForeignInvoice = Number(row.DocType) === 4 && Boolean(row.SourceCurrencyCode?.trim());
+    const invoiceObjIdentifier = isForeignInvoice ? "AED" : null;
+    const invoiceDocTypeCode = isForeignInvoice ? "aedtotal-incl-vat" : null;
+    const invoiceDocDescription = isForeignInvoice ? row.InvoiceTotalWithTaxAed : null;
     const docAllowanceIndicator = decimals.doc_allow_percent > 0 ? "false" : null;
     const lineChargeIndicator = decimals.line_allow_percent > 0 ? false : null;
 
@@ -539,6 +544,10 @@ const upsertInvoiceRow = async (client = db, row) => {
                 tax_account_currency = ${row.TaxAccountCurrency},
                 source_currency_code = ${row.SourceCurrencyCode},
                 target_currency_code = ${row.TargetCurrencyCode},
+                invoice_obj_identifier = COALESCE(${invoiceObjIdentifier}, invoice_obj_identifier),
+                invoice_doc_type_code = COALESCE(${invoiceDocTypeCode}, invoice_doc_type_code),
+                invocie_doc_description = CASE WHEN ${isForeignInvoice} = 1
+                    THEN ${invoiceDocDescription} ELSE invocie_doc_description END,
                 invoice_txn_type_code = ${row.TransactionCode},
                 invoice_type_code = ${row.InvoiceTypeCode},
                 invoice_note = ${row.InvoiceNote},
@@ -685,6 +694,9 @@ const upsertInvoiceRow = async (client = db, row) => {
                 tax_account_currency,
                 source_currency_code,
                 target_currency_code,
+                invoice_obj_identifier,
+                invoice_doc_type_code,
+                invocie_doc_description,
                 invoice_txn_type_code,
                 invoice_type_code,
                 invoice_note,
@@ -825,6 +837,9 @@ const upsertInvoiceRow = async (client = db, row) => {
                 ${row.TaxAccountCurrency},
                 ${row.SourceCurrencyCode},
                 ${row.TargetCurrencyCode},
+                ${invoiceObjIdentifier},
+                ${invoiceDocTypeCode},
+                ${invoiceDocDescription},
                 ${row.TransactionCode},
                 ${row.InvoiceTypeCode},
                 ${row.InvoiceNote},

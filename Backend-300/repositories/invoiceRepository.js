@@ -1,4 +1,5 @@
 const db = require("../db");
+const invoicePdfDisplayFields = require("./invoicePdfDisplayFields");
 const INVOICE_DOC_TYPE = 4;
 const INVOICE_TABLE = "E_Invoicing";
 const OUT_DOCUMENT_TABLE = "E_InvoiceoutDocument";
@@ -472,6 +473,7 @@ const getInvoiceDetails = async (invNumber, docType = INVOICE_DOC_TYPE) => {
     const result = await db.queryUnsafe(`
         SELECT
             ${INVOICE_DETAIL_FIELDS},
+            ${invoicePdfDisplayFields},
             q.Status,
             q.IsSent,
             q.IsReceived,

@@ -10,9 +10,9 @@
 <DocumentIdentification>
 <Standard>urn:oasis:names:specification:ubl:schema:xsd:Invoice-2</Standard>
 <TypeVersion>2.1</TypeVersion>
-<InstanceIdentifier>ML23IN00000272-2026-09-24-1790340117477</InstanceIdentifier>
+<InstanceIdentifier>ML23IN00000335-2026-12-12-1797070832687</InstanceIdentifier>
 <Type>Invoice</Type>
-<CreationDateAndTime>2026-09-25T16:41:57</CreationDateAndTime>
+<CreationDateAndTime>2026-12-12T14:20:32</CreationDateAndTime>
 </DocumentIdentification>
 <BusinessScope>
 <Scope>
@@ -43,18 +43,18 @@
 <doc:Invoice xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns:doc="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2">
 <cbc:CustomizationID>urn:peppol:pint:billing-1@ae-1</cbc:CustomizationID>
 <cbc:ProfileID>urn:peppol:bis:billing</cbc:ProfileID>
-<cbc:ProfileExecutionID>00000000</cbc:ProfileExecutionID>
-<cbc:ID>ML23IN00000272</cbc:ID>
-<cbc:UUID>41217</cbc:UUID>
-<cbc:IssueDate>2026-09-24</cbc:IssueDate>
-<cbc:IssueTime>17:19:04</cbc:IssueTime>
-<cbc:DueDate>2026-11-23</cbc:DueDate>
+<cbc:ProfileExecutionID>00000100</cbc:ProfileExecutionID>
+<cbc:ID>ML23IN00000335</cbc:ID>
+<cbc:UUID>49281</cbc:UUID>
+<cbc:IssueDate>2026-12-12</cbc:IssueDate>
+<cbc:IssueTime>14:19:04</cbc:IssueTime>
+<cbc:DueDate>2027-02-10</cbc:DueDate>
 <cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>
-<cbc:TaxPointDate>2026-09-23</cbc:TaxPointDate>
+<cbc:TaxPointDate>2026-12-11</cbc:TaxPointDate>
 <cbc:DocumentCurrencyCode>AED</cbc:DocumentCurrencyCode>
 <cac:InvoicePeriod>
-<cbc:StartDate>2026-09-01</cbc:StartDate>
-<cbc:EndDate>2026-09-30</cbc:EndDate>
+<cbc:StartDate>2026-12-01</cbc:StartDate>
+<cbc:EndDate>2026-12-31</cbc:EndDate>
 </cac:InvoicePeriod>
 <cac:AccountingSupplierParty>
 <cac:Party>
@@ -137,11 +137,11 @@
 <cbc:PaymentMeansCode>20</cbc:PaymentMeansCode>
 </cac:PaymentMeans>
 <cac:TaxTotal>
-<cbc:TaxAmount currencyID="AED">92.5</cbc:TaxAmount>
+<cbc:TaxAmount currencyID="AED">175</cbc:TaxAmount>
 <cbc:TaxIncludedIndicator>false</cbc:TaxIncludedIndicator>
 <cac:TaxSubtotal>
-<cbc:TaxableAmount currencyID="AED">1850.00</cbc:TaxableAmount>
-<cbc:TaxAmount currencyID="AED">92.50</cbc:TaxAmount>
+<cbc:TaxableAmount currencyID="AED">3500.00</cbc:TaxableAmount>
+<cbc:TaxAmount currencyID="AED">175.00</cbc:TaxAmount>
 <cac:TaxCategory>
 <cbc:ID>S</cbc:ID>
 <cbc:Percent>5</cbc:Percent>
@@ -152,33 +152,26 @@
 </cac:TaxSubtotal>
 </cac:TaxTotal>
 <cac:LegalMonetaryTotal>
-<cbc:LineExtensionAmount currencyID="AED">1850</cbc:LineExtensionAmount>
-<cbc:TaxExclusiveAmount currencyID="AED">1850</cbc:TaxExclusiveAmount>
-<cbc:TaxInclusiveAmount currencyID="AED">1942.5</cbc:TaxInclusiveAmount>
+<cbc:LineExtensionAmount currencyID="AED">3500</cbc:LineExtensionAmount>
+<cbc:TaxExclusiveAmount currencyID="AED">3500</cbc:TaxExclusiveAmount>
+<cbc:TaxInclusiveAmount currencyID="AED">3675</cbc:TaxInclusiveAmount>
 <cbc:AllowanceTotalAmount currencyID="AED">0</cbc:AllowanceTotalAmount>
 <cbc:ChargeTotalAmount currencyID="AED">0</cbc:ChargeTotalAmount>
 <cbc:PrepaidAmount currencyID="AED">0</cbc:PrepaidAmount>
 <cbc:PayableRoundingAmount currencyID="AED">0</cbc:PayableRoundingAmount>
-<cbc:PayableAmount currencyID="AED">1942.5</cbc:PayableAmount>
+<cbc:PayableAmount currencyID="AED">3675</cbc:PayableAmount>
 </cac:LegalMonetaryTotal>
 <cac:InvoiceLine>
 <cbc:ID>32</cbc:ID>
 <cbc:InvoicedQuantity unitCode="EA">10</cbc:InvoicedQuantity>
-<cbc:LineExtensionAmount currencyID="AED">1850</cbc:LineExtensionAmount>
+<cbc:LineExtensionAmount currencyID="AED">3500</cbc:LineExtensionAmount>
 <cac:InvoicePeriod>
-<cbc:StartDate>2026-09-01</cbc:StartDate>
-<cbc:EndDate>2026-09-30</cbc:EndDate>
+<cbc:StartDate>2026-12-01</cbc:StartDate>
+<cbc:EndDate>2026-12-31</cbc:EndDate>
 </cac:InvoicePeriod>
-<cac:AllowanceCharge>
-<cbc:ChargeIndicator>false</cbc:ChargeIndicator>
-<cbc:AllowanceChargeReason>Document discount</cbc:AllowanceChargeReason>
-<cbc:MultiplierFactorNumeric>7.5</cbc:MultiplierFactorNumeric>
-<cbc:Amount currencyID="AED">150</cbc:Amount>
-<cbc:BaseAmount currencyID="AED">2000</cbc:BaseAmount>
-</cac:AllowanceCharge>
 <cac:Item>
-<cbc:Description>CARBON CLIP PINCE CHEVEUX X4</cbc:Description>
-<cbc:Name>CARBON CLIP PINCE CHEVEUX X4</cbc:Name>
+<cbc:Description>RED TRAVEL CASE</cbc:Description>
+<cbc:Name>RED TRAVEL CASE</cbc:Name>
 <cac:ClassifiedTaxCategory>
 <cbc:ID>S</cbc:ID>
 <cbc:Percent>5</cbc:Percent>
@@ -188,18 +181,18 @@
 </cac:ClassifiedTaxCategory>
 </cac:Item>
 <cac:Price>
-<cbc:PriceAmount currencyID="AED">200</cbc:PriceAmount>
+<cbc:PriceAmount currencyID="AED">350</cbc:PriceAmount>
 <cbc:BaseQuantity unitCode="EA">1</cbc:BaseQuantity>
 <cac:AllowanceCharge>
 <cbc:ChargeIndicator>false</cbc:ChargeIndicator>
-<cbc:Amount currencyID="AED">150</cbc:Amount>
-<cbc:BaseAmount currencyID="AED">200</cbc:BaseAmount>
+<cbc:Amount currencyID="AED">0</cbc:Amount>
+<cbc:BaseAmount currencyID="AED">350</cbc:BaseAmount>
 </cac:AllowanceCharge>
 </cac:Price>
 <cac:ItemPriceExtension>
-<cbc:Amount currencyID="AED">1942.5</cbc:Amount>
+<cbc:Amount currencyID="AED">3675</cbc:Amount>
 <cac:TaxTotal>
-<cbc:TaxAmount currencyID="AED">92.5</cbc:TaxAmount>
+<cbc:TaxAmount currencyID="AED">175</cbc:TaxAmount>
 </cac:TaxTotal>
 </cac:ItemPriceExtension>
 </cac:InvoiceLine>

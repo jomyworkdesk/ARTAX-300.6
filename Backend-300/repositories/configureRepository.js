@@ -3,7 +3,8 @@ const db = require("../db");
 const VAT_AUTHORITIES = [
     "VAT",
     "TAXAED",
-    "USD"
+    "USD",
+    "TAXEUR"
 ];
 const DEFAULT_VAT_AUTHORITY = VAT_AUTHORITIES[0];
 
@@ -561,17 +562,30 @@ const updateEMUnitMapping = async (mappings) => {
     return runInTransaction(async (tx) => {
         for (const mapping of validMappings) {
             await tx.execute`
-                UPDATE [EM_UnitOfMeasure_UNECE]
-                SET [Mapped] = NULL
-                WHERE RTRIM([Mapped]) = ${mapping.Mapped}
-            `;
-        }
+                IF ${mapping.AutoIndex} = 0 OR EXISTS (
+                    SELECT [Value], [DisplayName], [IsActive]
+                    FROM [EM_UnitOfMeasure_UNECE]
+                    WHERE [AutoIndex] = ${mapping.AutoIndex}
 
-        for (const mapping of validMappings.filter((item) => item.AutoIndex !== 0)) {
-            await tx.execute`
-                UPDATE [EM_UnitOfMeasure_UNECE]
-                SET [Mapped] = ${mapping.Mapped}
-                WHERE [AutoIndex] = ${mapping.AutoIndex}
+                    EXCEPT
+
+                    SELECT [Value], [DisplayName], [IsActive]
+                    FROM [EM_UnitOfMeasure_UNECE] WITH (UPDLOCK, HOLDLOCK)
+                    WHERE [Mapped] = ${mapping.Mapped}
+                )
+                BEGIN
+                    UPDATE [EM_UnitOfMeasure_UNECE] WITH (UPDLOCK, HOLDLOCK)
+                    SET [Mapped] = NULL,
+                        [ModifiedDate] = GETDATE()
+                    WHERE [Mapped] = ${mapping.Mapped};
+
+                    INSERT INTO [EM_UnitOfMeasure_UNECE]
+                        ([Mapped], [Value], [DisplayName], [IsActive], [CreatedDate], [ModifiedDate])
+                    SELECT ${mapping.Mapped}, [Value], [DisplayName], [IsActive], GETDATE(), GETDATE()
+                    FROM [EM_UnitOfMeasure_UNECE]
+                    WHERE [AutoIndex] = ${mapping.AutoIndex}
+                      AND [AutoIndex] <> 0;
+                END;
             `;
         }
 
