@@ -4,7 +4,10 @@ const VAT_AUTHORITIES = [
     "VAT",
     "TAXAED",
     "USD",
-    "TAXEUR"
+    "TAXEUR",
+    "FTA",
+    "TAXUSD"
+
 ];
 const DEFAULT_VAT_AUTHORITY = VAT_AUTHORITIES[0];
 

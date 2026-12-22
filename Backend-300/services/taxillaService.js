@@ -3,6 +3,7 @@ const responseRepository = require("../repositories/eInvoiceResponseRepository")
 const queueRepository = require("../repositories/eInvoiceQueueRepository");
 const errorRepository = require("../repositories/eInvoiceErrorRepository");
 const { sendInvoiceValidationErrorMail } = require("./invoiceValidationErrorMailerService");
+const { resolveValidationErrors } = require("./invoiceValidationMessages");
 
 const TAXILLA_TOKEN_URL = process.env.TAXILLA_TOKEN_URL;
 const TAXILLA_OUTBOUND_URL = process.env.TAXILLA_OUTBOUND_URL;
@@ -364,6 +365,7 @@ const isValidationErrorStatus = (status) =>
 const sendValidationErrorNotification = async ({
     instanceIdentifier,
     invNumber,
+    responseMessage,
     docType
 }) => {
     const details = await responseRepository.getValidationErrorNotificationDetails({
@@ -388,7 +390,12 @@ const sendValidationErrorNotification = async ({
     });
 
     try {
-        const mailResult = await sendInvoiceValidationErrorMail(details);
+        const [responseErrors, detailErrors] = await resolveValidationErrors([responseMessage, details.Error]);
+        const mailResult = await sendInvoiceValidationErrorMail({
+            ...details,
+            Error: details.Error || responseMessage,
+            validationErrors: responseErrors.length ? responseErrors : detailErrors
+        });
         if (!mailResult.delivered) {
             const error = new Error(`Validation error mail was not delivered to ${mailResult.to}`);
             error.providerMessageId = mailResult.messageId;
@@ -490,6 +497,7 @@ const sendXmlWithToken = async ({ xml, token, createdBy, invNumber, docType }) =
             return sendValidationErrorNotification({
                 instanceIdentifier: persistedResponseLog.instanceIdentifier,
                 invNumber: invNumber || extractInvoiceNumberFromXml(xml),
+                responseMessage: persistedResponseLog.responseMessage,
                 docType
             });
         });

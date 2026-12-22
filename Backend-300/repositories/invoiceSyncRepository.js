@@ -13,7 +13,7 @@ const buildSqlStringList = (values) =>
 const normalizeAutoIndex = (value) => {
     if (value === null || value === undefined || value === "") return null;
     const autoIndex = Number(value);
-    return Number.isFinite(autoIndex) ? autoIndex : null;
+    return Number.isFinite(autoIndex) && autoIndex > 0 ? autoIndex : null;
 };
 
 const getSourceRowKey = ({ QueueID, DocType, ReferenceNumber }) => {
@@ -41,6 +41,10 @@ const buildDocFilter = (documents) =>
             }
 
             if (autoIndex !== null) {
+                const docType = doc.DocType == null || doc.DocType === "" ? null : Number(doc.DocType);
+                if (Number.isFinite(docType)) {
+                    return `(EQ.AutoIndex = ${autoIndex} AND EQ.DocType = ${docType})`;
+                }
                 return `(EQ.AutoIndex = ${autoIndex})`;
             }
 
@@ -521,16 +525,19 @@ const upsertInvoiceRow = async (client = db, row) => {
     const docAllowanceIndicator = decimals.doc_allow_percent > 0 ? "false" : null;
     const lineChargeIndicator = decimals.line_allow_percent > 0 ? false : null;
 
+    // Sage 300 reuses line numbers across documents. Match older rows by document number.
     await client.execute`
         IF EXISTS (
             SELECT 1 FROM E_Invoicing
-            WHERE unique_identifier_no = ${row.ReferenceNumber}
-            AND invoice_line_id = ${row.InvoiceLineIdentifier}
-            AND DocType = ${row.DocType}
+            WHERE DocType = ${row.DocType}
+              AND invoice_line_id = ${row.InvoiceLineIdentifier}
+              AND (AutoIndex = ${row.ReferenceNumber}
+                   OR ((AutoIndex IS NULL OR AutoIndex = 0) AND invoice_no = ${row.InvoiceNumber}))
         )
         BEGIN
             UPDATE E_Invoicing
-            SET invoice_issue_date = ${row.InvoiceIssueDate},
+            SET AutoIndex = ${row.ReferenceNumber},
+                invoice_issue_date = ${row.InvoiceIssueDate},
                 vat_tax_point_date = ${row.InvoiceIssueDate},
                 vat_cat_tax_scheme_code = ${VAT_TAX_SCHEME_CODE},
                 item_tax_scheme = ${VAT_TAX_SCHEME_CODE},
@@ -669,9 +676,10 @@ const upsertInvoiceRow = async (client = db, row) => {
                 DocType = ${row.DocType},
                 EInvoiceType = ${row.EInvoiceType},
                 updated_at = GETDATE()
-            WHERE unique_identifier_no = ${row.ReferenceNumber}
+            WHERE DocType = ${row.DocType}
               AND invoice_line_id = ${row.InvoiceLineIdentifier}
-              AND DocType = ${row.DocType}
+              AND (AutoIndex = ${row.ReferenceNumber}
+                   OR ((AutoIndex IS NULL OR AutoIndex = 0) AND invoice_no = ${row.InvoiceNumber}))
         END
         ELSE
         BEGIN
@@ -681,7 +689,7 @@ const upsertInvoiceRow = async (client = db, row) => {
                 business_process_type,
                 vat_cat_tax_scheme_code,
                 item_tax_scheme,
-                unique_identifier_no,
+                AutoIndex,
                 invoice_issue_date,
                 vat_tax_point_date,
                 actual_delivery_date,

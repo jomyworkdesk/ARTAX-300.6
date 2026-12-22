@@ -29,7 +29,7 @@ const hasDocumentNumber = (value) =>
 
 const getDocumentKey = (document) => {
     const autoIndex = normalizeAutoIndex(document?.AutoIndex);
-    if (autoIndex !== null) return `auto:${autoIndex}`;
+    if (autoIndex !== null) return `auto:${document.DocType ?? ""}:${autoIndex}`;
 
     return `inv:${String(document.InvNumber).trim()}::${document.DocType ?? ""}`;
 };
@@ -38,7 +38,7 @@ const getDocumentMatchKeys = (document) => {
     const keys = [];
     const autoIndex = normalizeAutoIndex(document?.AutoIndex);
 
-    if (autoIndex !== null) keys.push(`auto:${autoIndex}`);
+    if (autoIndex !== null) keys.push(getDocumentKey(document));
     if (hasDocumentNumber(document?.InvNumber)) {
         keys.push(`inv:${String(document.InvNumber).trim()}::${document.DocType ?? ""}`);
     }
@@ -92,7 +92,7 @@ const syncInvoiceNumbers = async (documents = [], defaultDocType = null) => {
     );
     const uniqueRows = [
         ...new Map(
-            rows.map((row) => [row.InvoiceLineIdentifier, row])
+            rows.map((row) => [`${row.DocType}:${row.ReferenceNumber}:${row.InvoiceLineIdentifier}`, row])
         ).values()
     ];
 
