@@ -178,8 +178,9 @@ const getQueuedInsertedInvoicesByCorrelationId = async ({ correlationId, client 
 const getMailConfig = async (client = db) => {
     const rows = await client.query`
         SELECT TOP (1)
-            [tomail],
-            [ccmail]
+            [Organization],
+            [ptomail],
+            [pccmail]
         FROM [E_config]
         ORDER BY [id]
     `;

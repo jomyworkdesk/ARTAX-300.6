@@ -44,7 +44,9 @@ const emptyPasswordForm = {
 
 const emptyMailForm = {
   tomail: '',
-  ccmail: ''
+  ccmail: '',
+  ptomail: '',
+  pccmail: ''
 };
 
 const SETTINGS_TABLE_MIN_ROWS = 6;
@@ -687,7 +689,9 @@ const Settings = () => {
       setProfileUser(data.data?.user || null);
       setMailForm({
         tomail: data.data?.mail?.tomail || '',
-        ccmail: data.data?.mail?.ccmail || ''
+        ccmail: data.data?.mail?.ccmail || '',
+        ptomail: data.data?.mail?.ptomail || '',
+        pccmail: data.data?.mail?.pccmail || ''
       });
     } catch (error) {
       console.error('Profile fetch error:', error);
@@ -1048,7 +1052,9 @@ const Settings = () => {
 
       setMailForm({
         tomail: data.data?.tomail || '',
-        ccmail: data.data?.ccmail || ''
+        ccmail: data.data?.ccmail || '',
+        ptomail: data.data?.ptomail || '',
+        pccmail: data.data?.pccmail || ''
       });
       snackbar.success(data.message || 'Mail settings updated successfully');
     } catch (error) {
@@ -1302,24 +1308,54 @@ const Settings = () => {
 
                 <form className="profile-form" onSubmit={saveMailSettings}>
                   <span className="automation-section-title">Mail Settings</span>
-                  <div className="profile-simple-row">
-                    <div className="profile-field">
-                      <label>To Mail</label>
-                      <input
-                        type="text"
-                        value={mailForm.tomail}
-                        onChange={(event) => updateMailField('tomail', event.target.value)}
-                        placeholder="recipient@example.com"
-                      />
+                  <div className="automation-form-section">
+                    <span className="automation-section-title">Errors</span>
+                    <div className="profile-simple-row">
+                      <div className="profile-field">
+                        <label htmlFor="tomail">To Mail</label>
+                        <input
+                          id="tomail"
+                          type="text"
+                          value={mailForm.tomail}
+                          onChange={(event) => updateMailField('tomail', event.target.value)}
+                          placeholder="recipient@example.com"
+                        />
+                      </div>
+                      <div className="profile-field">
+                        <label htmlFor="ccmail">CC Mail</label>
+                        <input
+                          id="ccmail"
+                          type="text"
+                          value={mailForm.ccmail}
+                          onChange={(event) => updateMailField('ccmail', event.target.value)}
+                          placeholder="copy@example.com"
+                        />
+                      </div>
                     </div>
-                    <div className="profile-field">
-                      <label>CC Mail</label>
-                      <input
-                        type="text"
-                        value={mailForm.ccmail}
-                        onChange={(event) => updateMailField('ccmail', event.target.value)}
-                        placeholder="copy@example.com"
-                      />
+                  </div>
+                  <div className="automation-form-section">
+                    <span className="automation-section-title">Purchase</span>
+                    <div className="profile-simple-row">
+                      <div className="profile-field">
+                        <label htmlFor="ptomail">To Mail</label>
+                        <input
+                          id="ptomail"
+                          type="text"
+                          value={mailForm.ptomail}
+                          onChange={(event) => updateMailField('ptomail', event.target.value)}
+                          placeholder="recipient@example.com"
+                        />
+                      </div>
+                      <div className="profile-field">
+                        <label htmlFor="pccmail">CC Mail</label>
+                        <input
+                          id="pccmail"
+                          type="text"
+                          value={mailForm.pccmail}
+                          onChange={(event) => updateMailField('pccmail', event.target.value)}
+                          placeholder="copy@example.com"
+                        />
+                      </div>
                     </div>
                   </div>
                   <div className="profile-actions">

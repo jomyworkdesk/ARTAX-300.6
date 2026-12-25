@@ -194,11 +194,9 @@ const getValidationErrorNotificationDetails = async ({
                 l.[Id] DESC
         )
         SELECT
-            CONCAT(
-                COALESCE(MAX(e.[seller_elec_scheme_id]), ''),
-                ':',
-                COALESCE(MAX(e.[seller_elec_address]), '')
-            ) AS [ReceiverId],
+            COALESCE(CONVERT(nvarchar(max), MAX(e.[seller_elec_scheme_id])), N'')
+                + N':'
+                + COALESCE(CONVERT(nvarchar(max), MAX(e.[seller_elec_address])), N'') AS [ReceiverId],
             l.[instanceIdentifier] AS [InstanceIdentifier],
             l.[InvNumber],
             l.[createdAt] AS [ErrorAt],
@@ -209,6 +207,7 @@ const getValidationErrorNotificationDetails = async ({
             l.[errorDetails] AS [Error],
             MAX(e.[invoice_total_with_tax]) AS [InvoiceAmt],
             MAX(e.[invoice_issue_date]) AS [InvDate],
+            MAX(c.[Organization]) AS [Organization],
             MAX(c.[tomail]) AS [tomail],
             MAX(c.[ccmail]) AS [ccmail]
         FROM latest_log l
@@ -217,6 +216,7 @@ const getValidationErrorNotificationDetails = async ({
            AND (${docType ?? null} IS NULL OR e.[DocType] = ${docType ?? null})
         OUTER APPLY (
             SELECT TOP (1)
+                [Organization],
                 [tomail],
                 [ccmail]
             FROM [E_config]
