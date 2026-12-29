@@ -602,6 +602,18 @@ const getVatMapping = async () => {
     const vat = await configureRepo.getVat();
     const emVat = await configureRepo.getEMVat();
 
+    // A category code can have a separate saved row for each authority and class.
+    const optionsByCode = new Map();
+    for (const category of emVat) {
+        const code = String(category.Value ?? '').trim();
+        const id = Number(category.AutoIndex);
+        if (!code || !Number.isInteger(id) || id <= 0) continue;
+        const existing = optionsByCode.get(code);
+        if (!existing || id < existing.AutoIndex) {
+            optionsByCode.set(code, { AutoIndex: id, Value: code, DisplayName: category.DisplayName || code });
+        }
+    }
+
     const tableData = vat.map(v => {
         const authority = String(v.AUTHORITY ?? '').trim();
         const classCode = String(v.CLASS ?? '').trim();
@@ -616,25 +628,16 @@ const getVatMapping = async () => {
             authority,
             classCode,
             description: v.DESC,
+            mappedOptionId: optionsByCode.get(String(mapping?.Value ?? '').trim())?.AutoIndex ?? null,
             status: mapping ? true : false,
             mappedTo: mapping ? mapping.AutoIndex : null,
             mappedDisplayName: mapping ? mapping.DisplayName : null
         };
     });
 
-    const unmappedDropdownOptions = emVat
-        .filter(em => {
-            const mapped = String(em.Mapped ?? '').trim();
-            return (!mapped || mapped === '0') && em.AutoIndex !== 0;
-        })
-        .map(em => ({
-            AutoIndex: em.AutoIndex,
-            DisplayName: em.DisplayName
-        }));
-
     return {
         tableData,
-        dropdownOptions: unmappedDropdownOptions,
+        dropdownOptions: Array.from(optionsByCode.values()),
         allEMVat: emVat
     };
 };

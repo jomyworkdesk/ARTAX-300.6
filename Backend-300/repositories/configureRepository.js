@@ -743,34 +743,55 @@ const getEMVat = async () =>
     `;
 
 const updateEMVatMapping = async (mappings) => {
-    const validMappings = mappings
-        .map((mapping) => ({
-            ...mapping,
-            AutoIndex: Number(mapping.AutoIndex) || 0,
-            AUTHORITY: String(mapping.AUTHORITY ?? DEFAULT_VAT_AUTHORITY).trim(),
-            Mapped: String(mapping.Mapped ?? '').trim()
-        }))
-        .filter((mapping) => mapping.AUTHORITY && mapping.Mapped);
+    const changes = mappings.map(mapping => ({
+        AutoIndex: Number(mapping.AutoIndex),
+        AUTHORITY: String(mapping.AUTHORITY ?? DEFAULT_VAT_AUTHORITY).trim(),
+        Mapped: String(mapping.Mapped ?? '').trim()
+    })).filter(row => row.AUTHORITY && row.Mapped)
+        .sort((a, b) => a.AUTHORITY.localeCompare(b.AUTHORITY) || a.Mapped.localeCompare(b.Mapped));
 
     return runInTransaction(async (tx) => {
-        for (const mapping of validMappings) {
-            await tx.execute`
-                UPDATE [EM_VATCategoryCode]
-                SET [Mapped] = 0,
-                    [ModifiedDate] = GETDATE()
-                WHERE RTRIM([AUTHORITY]) = ${mapping.AUTHORITY}
-                  AND RTRIM(CAST([Mapped] AS NVARCHAR(50))) = ${mapping.Mapped}
-            `;
-        }
+        for (const { AutoIndex, AUTHORITY, Mapped } of changes) {
+            if (!Number.isInteger(AutoIndex) || AutoIndex < 0) throw new Error('Invalid VAT category.');
 
-        for (const mapping of validMappings.filter((item) => item.AutoIndex !== 0)) {
-            await tx.execute`
-                UPDATE [EM_VATCategoryCode]
-                SET [AUTHORITY] = ${mapping.AUTHORITY},
-                    [Mapped] = ${mapping.Mapped},
-                    [ModifiedDate] = GETDATE()
-                WHERE [AutoIndex] = ${mapping.AutoIndex}
+            const current = await tx.query`
+                SELECT [AutoIndex], [Value]
+                FROM [EM_VATCategoryCode] WITH (UPDLOCK, HOLDLOCK)
+                WHERE RTRIM([AUTHORITY]) = ${AUTHORITY}
+                  AND RTRIM(CAST([Mapped] AS NVARCHAR(50))) = ${Mapped}
+                ORDER BY [AutoIndex]
             `;
+            let retained;
+            if (AutoIndex !== 0) {
+                const [selected] = await tx.query`
+                    SELECT [Value] FROM [EM_VATCategoryCode] WITH (HOLDLOCK)
+                    WHERE [AutoIndex] = ${AutoIndex}
+                `;
+                const code = String(selected?.Value ?? '').trim();
+                if (!code) throw new Error('The selected VAT category was not found.');
+                retained = current.find(row => String(row.Value ?? '').trim() === code);
+            }
+
+            if (current.length > (retained ? 1 : 0)) {
+                await tx.execute`
+                    UPDATE [EM_VATCategoryCode]
+                    SET [Mapped] = 0, [ModifiedDate] = GETDATE()
+                    WHERE RTRIM([AUTHORITY]) = ${AUTHORITY}
+                      AND RTRIM(CAST([Mapped] AS NVARCHAR(50))) = ${Mapped}
+                      AND [AutoIndex] <> ${retained?.AutoIndex ?? 0}
+                `;
+            }
+
+            // Copy the category, never move the selected row from another authority or class.
+            if (AutoIndex !== 0 && !retained) {
+                await tx.execute`
+                    INSERT INTO [EM_VATCategoryCode]
+                        ([AUTHORITY], [Mapped], [Value], [DisplayName], [Description], [IsActive], [CreatedDate], [ModifiedDate])
+                    SELECT ${AUTHORITY}, ${Mapped}, [Value], [DisplayName], [Description], [IsActive], GETDATE(), GETDATE()
+                    FROM [EM_VATCategoryCode]
+                    WHERE [AutoIndex] = ${AutoIndex}
+                `;
+            }
         }
 
         return true;

@@ -111,7 +111,6 @@ const Configure = () => {
   // VAT Master
   const [vatTableData, setVatTableData] = useState([]);
   const [vatDropdownOptions, setVatDropdownOptions] = useState([]);
-  const [allVatOptions, setAllVatOptions] = useState([]);
   const [isVatEditing, setIsVatEditing] = useState(false);
   const [vatSelections, setVatSelections] = useState({});
 
@@ -428,13 +427,16 @@ const Configure = () => {
       const result = await response.json();
       if (result.success) {
         setVatTableData(result.data.tableData);
-        setVatDropdownOptions(result.data.dropdownOptions);
-        setAllVatOptions(result.data.allEMVat || []);
+        setVatDropdownOptions([
+          { value: 'none', label: 'None' },
+          ...result.data.dropdownOptions.map(option => ({
+            value: option.AutoIndex,
+            label: option.DisplayName
+          }))
+        ]);
         const initialSelections = {};
-        result.data.tableData.forEach(item => {
-          if (item.mappedTo) {
-            initialSelections[getVatRowKey(item)] = item.mappedTo;
-          }
+        result.data.tableData.forEach(row => {
+          initialSelections[getVatRowKey(row)] = row.mappedOptionId;
         });
         setVatSelections(initialSelections);
       }
@@ -1050,15 +1052,13 @@ const Configure = () => {
 
   const saveVatMapping = async () => {
     try {
-      const mappings = Object.keys(vatSelections).map(id => {
-        const row = vatTableData.find(item => getVatRowKey(item) === id);
-
-        return {
-          AutoIndex: vatSelections[id] || 0,
-          AUTHORITY: row?.authority,
-          Mapped: String(row?.classCode ?? id).trim()
-        };
-      });
+      const mappings = vatTableData
+        .filter(row => (vatSelections[getVatRowKey(row)] ?? null) !== row.mappedOptionId)
+        .map(row => ({
+          AutoIndex: vatSelections[getVatRowKey(row)] ?? 0,
+          AUTHORITY: row.authority,
+          Mapped: row.classCode
+        }));
 
       const response = await apiFetch(`${CONFIGURE_API_URL}/vat-mapping`, {
         method: 'PUT',
@@ -2504,15 +2504,15 @@ const Configure = () => {
                       <td>{index + 1}</td>
                       <td>{row.description}</td>
                       <td>
-                        <span className={`status-badge ${row.status || vatSelections[getVatRowKey(row)] ? 'mapped' : 'not-mapped'}`}>
-                          {row.status || vatSelections[getVatRowKey(row)] ? 'Mapped' : 'Not Mapped'}
+                        <span className={`status-badge ${vatSelections[getVatRowKey(row)] ? 'mapped' : 'not-mapped'}`}>
+                          {vatSelections[getVatRowKey(row)] ? 'Mapped' : 'Not Mapped'}
                         </span>
                       </td>
                       <td>
                         {isVatEditing ? (
                           <Select
-                            options={getSelectOptions(vatDropdownOptions, vatSelections[getVatRowKey(row)], vatSelections, allVatOptions)}
-                            value={getSelectValue(vatSelections[getVatRowKey(row)], getSelectOptions(vatDropdownOptions, vatSelections[getVatRowKey(row)], vatSelections, allVatOptions))}
+                            options={vatDropdownOptions}
+                            value={getSelectValue(vatSelections[getVatRowKey(row)] ?? 0, vatDropdownOptions)}
                             onChange={(option) => handleVatSelectionChange(getVatRowKey(row), option)}
                             isClearable={true}
                             isSearchable={true}
@@ -2521,7 +2521,7 @@ const Configure = () => {
                             menuPortalTarget={document.body}
                           />
                         ) : (
-                          <span>{row.mappedDisplayName || (vatSelections[getVatRowKey(row)] && allVatOptions.find(o => o.AutoIndex === vatSelections[getVatRowKey(row)])?.DisplayName) || '-'}</span>
+                          <span>{row.mappedDisplayName || '-'}</span>
                         )}
                       </td>
                     </tr>
