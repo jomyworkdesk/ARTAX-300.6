@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import Select from 'react-select';
 import { useSnackbar } from '../components/Snackbar';
 import { useValidations } from '../utils/useValidations';
-import { apiUrl } from '../config/api';
+import { API_BASE_URL, apiFetch } from '../services/apiService';
 import './BuyerForm.css';
 
 const initialFormData = {
@@ -169,7 +169,7 @@ const BuyerForm = ({ buyer = null, onSave, onCancel }) => {
 
     setIsLoading(true);
     try {
-      const response = await fetch(apiUrl(`/api/configure/buyer/${encodeURIComponent(idCust)}`));
+      const response = await apiFetch(`${API_BASE_URL}/configure/buyer/${encodeURIComponent(idCust)}`);
       const result = await response.json();
 
       if (!response.ok || !result.success) {
@@ -239,7 +239,7 @@ const BuyerForm = ({ buyer = null, onSave, onCancel }) => {
     setIsSubmitting(true);
 
     try {
-      const response = await fetch(apiUrl('/api/configure/buyer'), {
+      const response = await apiFetch(`${API_BASE_URL}/configure/buyer`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

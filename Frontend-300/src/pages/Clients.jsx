@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, ChevronLeft, ChevronRight, Eye, ArrowUp, ArrowDown } from 'lucide-react';
-import { apiUrl } from '../config/api';
+import { API_BASE_URL, apiFetch } from '../services/apiService';
 import '../Styles/Invoices.css'; // Reuse invoice styles for the table
 
 const Clients = ({ editBasePath = '/configure/buyer' }) => {
@@ -24,7 +24,7 @@ const Clients = ({ editBasePath = '/configure/buyer' }) => {
   const fetchClients = async () => {
     setIsLoading(true);
     try {
-      const response = await fetch(apiUrl('/api/configure/buyers'));
+      const response = await apiFetch(`${API_BASE_URL}/configure/buyers`);
       const result = await response.json();
 
       if (!response.ok || !result.success) {

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Select from 'react-select';
 import { useSnackbar } from '../components/Snackbar';
 import { useValidations } from '../utils/useValidations';
-import { apiUrl } from '../config/api';
+import { API_BASE_URL, apiFetch } from '../services/apiService';
 import './Seller.css';
 
 const initialFormData = {
@@ -163,7 +163,7 @@ const Seller = () => {
   const fetchSellerDetails = useCallback(async () => {
     setIsLoading(true);
     try {
-      const response = await fetch(apiUrl('/api/configure/seller'));
+      const response = await apiFetch(`${API_BASE_URL}/configure/seller`);
       const result = await response.json();
 
       if (!response.ok || !result.success) {
@@ -233,7 +233,7 @@ const Seller = () => {
     setIsSubmitting(true);
 
     try {
-      const response = await fetch(apiUrl('/api/configure/seller'), {
+      const response = await apiFetch(`${API_BASE_URL}/configure/seller`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
