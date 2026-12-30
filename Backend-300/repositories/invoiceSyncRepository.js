@@ -518,6 +518,7 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
 const upsertInvoiceRow = async (client = db, row) => {
     const decimals = buildDecimalValues(row);
     const invoicePeriod = getInvoicePeriod(row.InvoiceIssueDate);
+    const invoiceLineId = Number(row.DocType) === 4 ? row.InvoiceLineIdentifier : null;
     const isForeignInvoice = Number(row.DocType) === 4 && Boolean(row.SourceCurrencyCode?.trim());
     const invoiceObjIdentifier = isForeignInvoice ? "AED" : null;
     const invoiceDocTypeCode = isForeignInvoice ? "aedtotal-incl-vat" : null;
@@ -618,6 +619,7 @@ const upsertInvoiceRow = async (client = db, row) => {
                 total_doc_charges = ${decimals.total_doc_charges},
                 paid_amount = ${decimals.paid_amount},
                 rounding_amount = ${decimals.rounding_amount},
+                InvoiceLineid = COALESCE(${invoiceLineId}, InvoiceLineid),
                 invoiced_qty = ${decimals.invoiced_qty},
                 invoice_line_net_amt = ${decimals.invoice_line_net_amt},
                 line_allow_reason = ${row.LineAllowReason},
@@ -769,6 +771,7 @@ const upsertInvoiceRow = async (client = db, row) => {
                 paid_amount,
                 rounding_amount,
                 invoice_line_id,
+                InvoiceLineid,
                 invoiced_qty,
                 invoice_line_net_amt,
                 line_allow_reason,
@@ -912,6 +915,7 @@ const upsertInvoiceRow = async (client = db, row) => {
                 ${decimals.paid_amount},
                 ${decimals.rounding_amount},
                 ${row.InvoiceLineIdentifier},
+                ${invoiceLineId},
                 ${decimals.invoiced_qty},
                 ${decimals.invoice_line_net_amt},
                 ${row.LineAllowReason},
