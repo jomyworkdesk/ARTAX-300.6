@@ -2502,7 +2502,7 @@ const Configure = () => {
                   {vatTableData.map((row, index) => (
                     <tr key={getVatRowKey(row)}>
                       <td>{index + 1}</td>
-                      <td>{row.description}</td>
+                      <td>{[row.authority, row.description].filter(Boolean).join(' - ')}</td>
                       <td>
                         <span className={`status-badge ${vatSelections[getVatRowKey(row)] ? 'mapped' : 'not-mapped'}`}>
                           {vatSelections[getVatRowKey(row)] ? 'Mapped' : 'Not Mapped'}
