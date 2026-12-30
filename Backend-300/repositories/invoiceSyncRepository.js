@@ -227,8 +227,8 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
             CONVERT(VARCHAR(10), CONVERT(DATE, CAST(OE.INVDATE AS VARCHAR(8))), 23) AS ActualDeliveryDate,
             CONVERT(VARCHAR(10), CONVERT(DATE, CAST(AR.DATEDUE AS VARCHAR(8))), 23) AS InvoicePaymentDueDate,
             OE.INSOURCURR AS InvoiceCurrencyCode,
-            OE.INHOMECURR AS TaxAccountCurrency,
-            OE.INRATE AS CalculationRate,
+            'AED' AS TaxAccountCurrency,
+            FX.CalculationRate,
             CASE
                 WHEN UPPER(LTRIM(RTRIM(ISNULL(OE.INSOURCURR, '')))) <> 'AED'
                     THEN OE.INSOURCURR
@@ -236,7 +236,7 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
             END AS SourceCurrencyCode,
             CASE
                 WHEN UPPER(LTRIM(RTRIM(ISNULL(OE.INSOURCURR, '')))) <> 'AED'
-                    THEN OE.INHOMECURR
+                    THEN 'AED'
                 ELSE NULL
             END AS TargetCurrencyCode,
             OE1.VALUE AS TransactionCode,
@@ -250,7 +250,7 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
             OE.INVDISCBAS AS InvoiceLineNetTotal,
             OE.INVNET AS InvTotExcl,
             OE.INVNETWTX AS InvTotIncl,
-            CONVERT(VARCHAR(40), CAST(OE.INVNETWTX * OE.INRATE AS DECIMAL(38, 2))) AS InvoiceTotalWithTaxAed,
+            CONVERT(VARCHAR(40), CAST(OE.INVNETWTX * FX.CalculationRate AS DECIMAL(38, 2))) AS InvoiceTotalWithTaxAed,
             CASE WHEN OE.INVDISCPER > 0 THEN DISC.VALUE ELSE NULL END AS DocAllowReason,
             CASE WHEN OE.INVDISCPER > 0 THEN OE.INVDISCPER ELSE 0 END AS DocAllowPercent,
             CASE WHEN OE.INVDISCPER > 0 THEN OE.INVDISCAMT ELSE 0 END AS DocAllowAmount,
@@ -308,6 +308,13 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
         LEFT JOIN OEINVHO OE9 ON EQ.AutoIndex = OE9.INVUNIQ AND OE9.OPTFIELD = 'PAYEESCHEMEI'
         LEFT JOIN OEINVHO OE10 ON EQ.AutoIndex = OE10.INVUNIQ AND OE10.OPTFIELD = 'PAYMENTMODE'
         LEFT JOIN OEINVHO DISC ON OE.INVUNIQ = DISC.INVUNIQ AND DISC.OPTFIELD = 'DISCOUNTREAS'
+        LEFT JOIN OEINVHO AEDRATE ON OE.INVUNIQ = AEDRATE.INVUNIQ AND AEDRATE.OPTFIELD = 'AEDRATE'
+        CROSS APPLY (
+            SELECT CASE
+                WHEN UPPER(LTRIM(RTRIM(ISNULL(OE.INHOMECURR, '')))) = 'AED' THEN OE.INRATE
+                ELSE TRY_CONVERT(DECIMAL(19, 10), NULLIF(LTRIM(RTRIM(AEDRATE.[VALUE])), ''))
+            END AS CalculationRate
+        ) FX
         LEFT JOIN ARCUSO CU1 ON CU.IDCUST = CU1.IDCUST AND CU1.OPTFIELD = 'ELECTRONICAD'
         LEFT JOIN ARCUSO CU2 ON CU.IDCUST = CU2.IDCUST AND CU2.OPTFIELD = 'SCHEMEIDENTI'
         LEFT JOIN ARCUSO CU3 ON CU.IDCUST = CU3.IDCUST AND CU3.OPTFIELD = 'BUYERIDENTIF'
