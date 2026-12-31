@@ -177,7 +177,7 @@ const getDashboardCounts = async (fromDate, toDate) => {
             COUNT(DISTINCT CASE WHEN TRY_CONVERT(int, q.Status) = 4 THEN q.QueueID END) AS failed,
             COUNT(DISTINCT CASE WHEN TRY_CONVERT(int, q.Status) = 6 THEN q.QueueID END) AS error
         FROM E_InvoiceQueue q
-        WHERE q.DocType = ${CREDIT_NOTE_DOC_TYPE}
+        WHERE q.DocType IN (1, 13)
         ${dateFilter.replace('WHERE', 'AND')}
     `);
     return result[0] || {};
@@ -188,6 +188,7 @@ const getCreditNotesByType = async (type, fromDate, toDate) => {
     const dateFilter = buildCreditNoteDateFilter(fromDate, toDate, "e");
     const selectSummary = `
                 e.invoice_no AS InvoiceNumber,
+                e.DocType,
                 MAX(e.AutoIndex) AS AutoIndex,
                 MAX(e.invoice_issue_date) AS InvoiceIssueDate,
                 CONVERT(varchar(19), MAX(e.created_at), 120) AS CreatedAt,
@@ -210,9 +211,9 @@ ${OUTBOUND_TRANSACTION_RESPONSE_FIELDS}`;
                 ON e.invoice_no = q.InvNumber AND e.DocType = q.DocType
 ${OUTBOUND_TRANSACTION_JOIN}
             WHERE ISNULL(q.IsSent, 0) = 1
-            AND e.DocType = ${CREDIT_NOTE_DOC_TYPE} AND q.DocType = ${CREDIT_NOTE_DOC_TYPE}
+            AND e.DocType IN (1, 13)
             ${dateFilter}
-            GROUP BY e.invoice_no
+            GROUP BY e.invoice_no, e.DocType
             ORDER BY MAX(e.invoice_issue_date) DESC
         `);
     }
@@ -225,9 +226,9 @@ ${OUTBOUND_TRANSACTION_JOIN}
                 ON e.invoice_no = q.InvNumber AND e.DocType = q.DocType
 ${OUTBOUND_TRANSACTION_JOIN}
             WHERE ISNULL(q.IsReceived, 0) = 1
-            AND e.DocType = ${CREDIT_NOTE_DOC_TYPE} AND q.DocType = ${CREDIT_NOTE_DOC_TYPE}
+            AND e.DocType IN (1, 13)
             ${dateFilter}
-            GROUP BY e.invoice_no
+            GROUP BY e.invoice_no, e.DocType
             ORDER BY MAX(e.invoice_issue_date) DESC
         `);
     }
@@ -240,9 +241,9 @@ ${OUTBOUND_TRANSACTION_JOIN}
                 ON e.invoice_no = q.InvNumber AND e.DocType = q.DocType
 ${OUTBOUND_TRANSACTION_JOIN}
             WHERE ISNULL(q.IsInvoiced, 0) = 1
-            AND e.DocType = ${CREDIT_NOTE_DOC_TYPE} AND q.DocType = ${CREDIT_NOTE_DOC_TYPE}
+            AND e.DocType IN (1, 13)
             ${dateFilter}
-            GROUP BY e.invoice_no
+            GROUP BY e.invoice_no, e.DocType
             ORDER BY MAX(e.invoice_issue_date) DESC
         `);
     }
@@ -256,9 +257,9 @@ ${OUTBOUND_TRANSACTION_JOIN}
                 ON e.invoice_no = q.InvNumber AND e.DocType = q.DocType
 ${OUTBOUND_TRANSACTION_JOIN}
             WHERE TRY_CONVERT(int, q.Status) = ${statusCode}
-            AND e.DocType = ${CREDIT_NOTE_DOC_TYPE} AND q.DocType = ${CREDIT_NOTE_DOC_TYPE}
+            AND e.DocType IN (1, 13)
             ${dateFilter}
-            GROUP BY e.invoice_no
+            GROUP BY e.invoice_no, e.DocType
             ORDER BY MAX(e.invoice_issue_date) DESC
         `);
     }
@@ -273,9 +274,9 @@ ${OUTBOUND_TRANSACTION_JOIN}
                 ON e.invoice_no = q.InvNumber AND e.DocType = q.DocType
 ${OUTBOUND_TRANSACTION_JOIN}
             WHERE TRY_CONVERT(int, q.Status) = 3
-            AND e.DocType = ${CREDIT_NOTE_DOC_TYPE} AND q.DocType = ${CREDIT_NOTE_DOC_TYPE}
+            AND e.DocType IN (1, 13)
             ${dateFilter}
-            GROUP BY e.invoice_no
+            GROUP BY e.invoice_no, e.DocType
             ORDER BY MAX(e.invoice_issue_date) DESC
         `);
     }
@@ -290,9 +291,9 @@ ${OUTBOUND_TRANSACTION_JOIN}
 ${OUTBOUND_TRANSACTION_JOIN}
             WHERE TRY_CONVERT(int, q.Status) = 1
             AND ISNULL(q.IsInvoiced, 0) = 1
-            AND e.DocType = ${CREDIT_NOTE_DOC_TYPE} AND q.DocType = ${CREDIT_NOTE_DOC_TYPE}
+            AND e.DocType IN (1, 13)
             ${dateFilter}
-            GROUP BY e.invoice_no
+            GROUP BY e.invoice_no, e.DocType
             ORDER BY MAX(e.invoice_issue_date) DESC
         `);
     }
@@ -306,18 +307,16 @@ ${OUTBOUND_TRANSACTION_JOIN}
             ON e.invoice_no = q.InvNumber AND e.DocType = q.DocType
 ${OUTBOUND_TRANSACTION_JOIN}
         WHERE 1 = 1
-        AND e.DocType = ${CREDIT_NOTE_DOC_TYPE}
-        AND (q.QueueID IS NULL OR q.DocType = ${CREDIT_NOTE_DOC_TYPE})
+        AND e.DocType IN (1, 13)
         AND (q.QueueID IS NULL OR ISNULL(TRY_CONVERT(int, q.Status), -1) <> 0)
         ${dateFilter}
-        GROUP BY e.invoice_no
+        GROUP BY e.invoice_no, e.DocType
         ORDER BY MAX(e.invoice_issue_date) DESC
     `);
 };
 
-const getCreditNoteDetails = async (invNumber) => {
-    const sanitizedInvNumber = String(invNumber).replace(/'/g, "''");
-    const result = await db.queryUnsafe(`
+const getCreditNoteDetails = async (invNumber, docType = CREDIT_NOTE_DOC_TYPE) => {
+    const result = await db.queryStatement(`
         SELECT
             ${INVOICE_DETAIL_FIELDS},
             ${invoicePdfDisplayFields},
@@ -334,10 +333,9 @@ const getCreditNoteDetails = async (invNumber) => {
         FROM ${INVOICE_TABLE} e
         ${OUT_DOCUMENT_APPLY}
         LEFT JOIN E_InvoiceQueue q ON e.invoice_no = q.InvNumber AND e.DocType = q.DocType
-        WHERE e.invoice_no = '${sanitizedInvNumber}'
-        AND e.DocType = ${CREDIT_NOTE_DOC_TYPE} AND (q.QueueID IS NULL OR q.DocType = ${CREDIT_NOTE_DOC_TYPE})
+        WHERE e.invoice_no = @p0 AND e.DocType = @p1
         ORDER BY e.ID ASC
-    `);
+    `, [invNumber, docType]);
     return result;
 };
 

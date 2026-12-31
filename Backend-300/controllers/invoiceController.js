@@ -1,4 +1,5 @@
 const invoiceService = require("../services/invoiceService");
+const { invoiceDocType } = require("../utils/outboundDocType");
 const taxillaService = require("../services/taxillaService");
 const invoiceSendService = require("../services/invoiceSendService");
 const { syncInvoices, syncSelectedInvoices } = require("../services/invoiceSyncService");
@@ -41,7 +42,7 @@ const getSelectedInvoicesXml = async (req, res) => {
 const getSingleInvoiceXml = async (req, res) => {
     try {
         const invoiceNumber = req.params.invNumber;
-        const xml = await invoiceService.getSingleInvoiceXml(invoiceNumber);
+        const xml = await invoiceService.getSingleInvoiceXml(invoiceNumber, invoiceDocType(req.query.docType));
         res.set("Content-Type", "application/xml");
         res.set(
             "Content-Disposition",
@@ -49,7 +50,7 @@ const getSingleInvoiceXml = async (req, res) => {
         );
         return res.send(xml);
     } catch (error) {
-        return res.status(error.name === "InvoiceXmlValidationError" ? 400 : 500).send(error.message);
+        return res.status(error.statusCode || (error.name === "InvoiceXmlValidationError" ? 400 : 500)).send(error.message);
     }
 };
 
@@ -98,6 +99,7 @@ const sendSingleInvoice = async (req, res) => {
 
         const result = await invoiceSendService.sendInvoice({
             invoiceNumber,
+            docType: invoiceDocType(req.query.docType),
             createdBy: taxillaService.getCreatedBy(req.session, req.user),
         });
 
@@ -166,7 +168,7 @@ const getArtaxInvoiceErrors = async (req, res) => {
 
 const getInvoiceResponseLogs = async (req, res) => {
     try {
-        const logs = await invoiceService.getInvoiceResponseLogs(req.params.invNumber);
+        const logs = await invoiceService.getInvoiceResponseLogs(req.params.invNumber, req.query.docType);
         return res.json(logs);
     } catch (error) {
         return res.status(500).send(error.message);
@@ -175,7 +177,7 @@ const getInvoiceResponseLogs = async (req, res) => {
 
 const getArtaxErrorsResponse = async (req, res) => {
     try {
-        const logs = await invoiceService.getArtaxErrorsResponse(req.params.invNumber);
+        const logs = await invoiceService.getArtaxErrorsResponse(req.params.invNumber, req.query.docType);
         return res.json(logs);
     } catch (error) {
         return res.status(500).send(error.message);
@@ -185,18 +187,20 @@ const getArtaxErrorsResponse = async (req, res) => {
 const getInvoiceDetails = async (req, res) => {
     try {
         const invoiceDetails = await invoiceService.getInvoiceDetails(
-            req.params.invNumber
+            req.params.invNumber,
+            invoiceDocType(req.query.docType)
         );
         return res.json(invoiceDetails);
     } catch (error) {
-        return res.status(500).send(error.message);
+        return res.status(error.statusCode || 500).send(error.message);
     }
 };
 
 const getInvoiceOutDocument = async (req, res) => {
     try {
         const outDocument = await invoiceService.getInvoiceOutDocument(
-            req.params.invNumber
+            req.params.invNumber,
+            invoiceDocType(req.query.docType)
         );
         return res.json(outDocument || {});
     } catch (error) {
@@ -210,7 +214,8 @@ const getInvoiceOutDocument = async (req, res) => {
 const getInvoiceOutDocumentAttachment = async (req, res) => {
     try {
         const attachment = await invoiceService.getInvoiceOutDocumentAttachment(
-            req.params.invNumber
+            req.params.invNumber,
+            invoiceDocType(req.query.docType)
         );
 
         if (!attachment) {
@@ -256,7 +261,8 @@ const saveInvoiceOutDocument = async (req, res) => {
     try {
         const outDocument = await invoiceService.saveInvoiceOutDocument(
             req.params.invNumber,
-            req.body || {}
+            req.body || {},
+            invoiceDocType(req.query.docType)
         );
 
         return res.json({

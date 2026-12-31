@@ -1,4 +1,5 @@
 const creditNoteService = require("../services/creditNoteService");
+const { creditNoteDocType } = require("../utils/outboundDocType");
 const taxillaService = require("../services/taxillaService");
 const creditNoteSendService = require("../services/creditNoteSendService");
 const configureService = require("../services/configureService");
@@ -40,7 +41,7 @@ const getSelectedCreditNotesXml = async (req, res) => {
 const getSingleCreditNoteXml = async (req, res) => {
     try {
         const invoiceNumber = req.params.invNumber;
-        const xml = await creditNoteService.getSingleCreditNoteXml(invoiceNumber);
+        const xml = await creditNoteService.getSingleCreditNoteXml(invoiceNumber, { docType: creditNoteDocType(req.query.docType) });
         res.set("Content-Type", "application/xml");
         res.set(
             "Content-Disposition",
@@ -48,7 +49,7 @@ const getSingleCreditNoteXml = async (req, res) => {
         );
         return res.send(xml);
     } catch (error) {
-        return res.status(error.name === "InvoiceXmlValidationError" ? 400 : 500).send(error.message);
+        return res.status(error.statusCode || (error.name === "InvoiceXmlValidationError" ? 400 : 500)).send(error.message);
     }
 };
 
@@ -97,6 +98,7 @@ const sendSingleCreditNote = async (req, res) => {
 
         const result = await creditNoteSendService.sendCreditNote({
             invoiceNumber,
+            docType: creditNoteDocType(req.query.docType),
             createdBy: taxillaService.getCreatedBy(req.session, req.user),
         });
 
@@ -143,18 +145,20 @@ const getCreditNotes = async (req, res) => {
 const getCreditNoteDetails = async (req, res) => {
     try {
         const creditNoteDetails = await creditNoteService.getCreditNoteDetails(
-            req.params.invNumber
+            req.params.invNumber,
+            creditNoteDocType(req.query.docType)
         );
         return res.json(creditNoteDetails);
     } catch (error) {
-        return res.status(500).send(error.message);
+        return res.status(error.statusCode || 500).send(error.message);
     }
 };
 
 const getCreditNoteOutDocument = async (req, res) => {
     try {
         const outDocument = await creditNoteService.getCreditNoteOutDocument(
-            req.params.invNumber
+            req.params.invNumber,
+            creditNoteDocType(req.query.docType)
         );
         return res.json(outDocument || {});
     } catch (error) {
@@ -168,7 +172,8 @@ const getCreditNoteOutDocument = async (req, res) => {
 const getCreditNoteOutDocumentAttachment = async (req, res) => {
     try {
         const attachment = await creditNoteService.getCreditNoteOutDocumentAttachment(
-            req.params.invNumber
+            req.params.invNumber,
+            creditNoteDocType(req.query.docType)
         );
 
         if (!attachment) {
@@ -214,7 +219,8 @@ const saveCreditNoteOutDocument = async (req, res) => {
     try {
         const outDocument = await creditNoteService.saveCreditNoteOutDocument(
             req.params.invNumber,
-            req.body || {}
+            req.body || {},
+            creditNoteDocType(req.query.docType)
         );
 
         return res.json({

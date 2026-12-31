@@ -410,18 +410,18 @@ const getFailedInvoiceErrors = async (fromDate, toDate) =>
 const getArtaxInvoiceErrors = async (fromDate, toDate) =>
     invoiceRepository.getArtaxInvoiceErrors(fromDate, toDate);
 
-const getInvoiceResponseLogs = async (invNumber) => {
-    const logs = await invoiceRepository.getInvoiceResponseLogs(invNumber);
+const getInvoiceResponseLogs = async (invNumber, docType) => {
+    const logs = await invoiceRepository.getInvoiceResponseLogs(invNumber, docType);
     const errorsByLog = await resolveValidationErrors(logs.map((log) => log.responseMessage));
     return logs.map((log, index) =>
         errorsByLog[index].length ? { ...log, validationErrors: errorsByLog[index] } : log
     );
 };
 
-const getArtaxErrorsResponse = async (invNumber) =>
-    invoiceRepository.getArtaxErrorsResponse(invNumber);
-const getInvoiceDetails = async (invNumber) =>
-    invoiceRepository.getInvoiceDetails(invNumber);
+const getArtaxErrorsResponse = async (invNumber, docType) =>
+    invoiceRepository.getArtaxErrorsResponse(invNumber, docType);
+const getInvoiceDetails = async (invNumber, docType) =>
+    invoiceRepository.getInvoiceDetails(invNumber, docType);
 const getInvoiceOutDocument = async (invNumber, docType = invoiceRepository.INVOICE_DOC_TYPE) =>
     invoiceRepository.getInvoiceOutDocument(invNumber, docType);
 const getInvoiceOutDocumentAttachment = async (invNumber, docType = invoiceRepository.INVOICE_DOC_TYPE) =>

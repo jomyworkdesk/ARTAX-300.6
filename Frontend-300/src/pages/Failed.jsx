@@ -4,7 +4,7 @@ import { ChevronDown, Eye, RefreshCw, Send, Search } from 'lucide-react';
 import InvoiceDetailsModal from '../components/Invoices/InvoiceDetailsModal';
 import { useSnackbar } from '../components/Snackbar';
 import { API_BASE_URL, apiFetch, validateSendConfiguration } from '../services/apiService';
-import { getSendUrl } from '../utils/documentTypeConfig';
+import { getRowDocType, getSalesDocumentLabel, getSalesDocumentType, getSendUrl } from '../utils/documentTypeConfig';
 import '../Styles/Errors.css';
 
 const formatDate = (value) => {
@@ -77,8 +77,8 @@ const Errors = () => {
   const initialInvoiceNumber = searchParams.get('invnum') || searchParams.get('q') || '';
   const initialFromDate = getDateInputValue(searchParams.get('fromDate'));
 
-  const [selectedError, setSelectedError] = useState(null);
-  const [modalInvoiceId, setModalInvoiceId] = useState('');
+  const [selectedErrorData, setSelectedError] = useState(null);
+  const [modalInvoice, setModalInvoice] = useState(null);
   const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
 
   const [loading, setLoading] = useState(false);
@@ -120,16 +120,15 @@ const Errors = () => {
   }, [filteredErrors, page]);
 
   // Selected details
-  const selectedErrorData = errors.find((err) => err.id === selectedError);
-
-  const openInvoiceModal = (invoiceNumber) => {
-    if (!invoiceNumber) return;
-    setSelectedError(invoiceNumber);
-    setModalInvoiceId(invoiceNumber);
+  const openInvoiceModal = (row) => {
+    if (!row?.id) return;
+    setSelectedError(row);
+    setModalInvoice(row);
     setIsInvoiceModalOpen(true);
   };
 
-  const fetchResponseLogs = async (invoiceNumber) => {
+  const fetchResponseLogs = async (row) => {
+    const invoiceNumber = row?.id;
     if (!invoiceNumber) {
       setResponseLogs([]);
       setExpandedLogId(null);
@@ -139,7 +138,7 @@ const Errors = () => {
     setResponseLogsLoading(true);
     try {
       const response = await apiFetch(
-        `${API_BASE_URL}/invoice/failed/${encodeURIComponent(invoiceNumber)}/response-log`
+        `${API_BASE_URL}/invoice/failed/${encodeURIComponent(invoiceNumber)}/response-log?docType=${row.docType}`
       );
       if (!response.ok) throw new Error('Failed to fetch response logs');
 
@@ -164,7 +163,7 @@ const Errors = () => {
       await validateSendConfiguration();
 
       const response = await apiFetch(
-        getSendUrl('invoice', targetError.id),
+        getSendUrl(getSalesDocumentType(targetError.docType), targetError.id, targetError.docType),
         {
           method: 'POST'
         }
@@ -173,11 +172,11 @@ const Errors = () => {
 
       if (!response.ok) throw new Error(data.message || 'Failed to send invoice');
 
-      snackbar.success(data.message || `Invoice ${targetError.id} sent successfully`);
-      const refreshedSelectedError = await fetchErrors({
-        targetInvoiceNumber: targetError.id
+      snackbar.success(data.message || `${targetError.type || 'Document'} ${targetError.id} sent successfully`);
+      await fetchErrors({
+        targetInvoiceNumber: targetError.id,
+        targetDocType: targetError.docType
       });
-      await fetchResponseLogs(refreshedSelectedError || targetError.id);
     } catch (err) {
       console.error('Invoice send error:', err);
       snackbar.error(err.message || 'Failed to send invoice');
@@ -189,7 +188,8 @@ const Errors = () => {
   const fetchErrors = async ({
     fromDate = startDate,
     toDate = endDate,
-    targetInvoiceNumber = searchTerm
+    targetInvoiceNumber = searchTerm,
+    targetDocType = selectedErrorData?.docType
   } = {}) => {
     setLoading(true);
     try {
@@ -206,12 +206,13 @@ const Errors = () => {
         const invoiceNo = inv.InvNumber ?? inv.INVNUMBER ?? '';
         return {
           id: invoiceNo,
+          docType: getRowDocType(inv),
           client: inv.buyer_name ?? inv.BUYER_NAME ?? '',
           date: formatDate(inv.InvDate ?? inv.INVDATE),
           amount: formatAmount(inv.AMOUNT),
           errorCode: 'Status 4',
           status: 'Failed',
-          type: inv.EInvoiceType ?? inv.EINVOICETYPE ?? '',
+          type: getSalesDocumentLabel(inv),
           rawData: inv
         };
       });
@@ -220,11 +221,11 @@ const Errors = () => {
       setLastRefreshedAt(new Date());
       setPage(1);
       const selectedMatch = targetInvoiceNumber
-        ? matchedInvoices.find((inv) => String(inv.id).toLowerCase() === String(targetInvoiceNumber).toLowerCase())
+        ? matchedInvoices.find((inv) =>
+          String(inv.id).toLowerCase() === String(targetInvoiceNumber).toLowerCase()
+          && (targetDocType == null || inv.docType === Number(targetDocType)))
         : null;
-      const nextSelectedError = selectedMatch?.id || matchedInvoices[0]?.id || null;
-      setSelectedError(nextSelectedError);
-      return nextSelectedError;
+      setSelectedError(selectedMatch || matchedInvoices[0] || null);
     } catch (err) {
       console.error('Errors fetch error:', err);
       snackbar.error('Failed to load invoices');
@@ -237,13 +238,9 @@ const Errors = () => {
   };
 
   const handleRefresh = async () => {
-    const refreshedSelectedError = await fetchErrors({
-      targetInvoiceNumber: selectedError || searchTerm
+    await fetchErrors({
+      targetInvoiceNumber: selectedErrorData?.id || searchTerm
     });
-
-    if (refreshedSelectedError === selectedError || (!refreshedSelectedError && selectedError)) {
-      await fetchResponseLogs(refreshedSelectedError);
-    }
   };
 
   useEffect(() => {
@@ -259,15 +256,16 @@ const Errors = () => {
     fetchErrors({
       fromDate: queryFromDate || startDate,
       toDate: endDate,
-      targetInvoiceNumber: queryInvoiceNumber || searchTerm
+      targetInvoiceNumber: queryInvoiceNumber || searchTerm,
+      targetDocType: searchParams.get('docType')
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
 
   useEffect(() => {
-    fetchResponseLogs(selectedError);
+    fetchResponseLogs(selectedErrorData);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedError]);
+  }, [selectedErrorData]);
 
   return (
     <div className="errors-page">
@@ -363,9 +361,9 @@ const Errors = () => {
                 ) : (
                   pagedErrors.map((err) => (
                     <tr
-                      key={err.id}
-                      className={selectedError === err.id ? 'selected-row' : ''}
-                      onClick={() => setSelectedError(err.id)}
+                      key={`${err.docType}:${err.id}`}
+                      className={selectedErrorData === err ? 'selected-row' : ''}
+                      onClick={() => setSelectedError(err)}
                     >
                       <td className="font-medium">{err.id}</td>
                       <td className="text-secondary">{err.date}</td>
@@ -380,7 +378,7 @@ const Errors = () => {
                             disabled={sending}
                             onClick={(event) => {
                               event.stopPropagation();
-                              setSelectedError(err.id);
+                              setSelectedError(err);
                               handleSendInvoice(err);
                             }}
                           >
@@ -392,7 +390,7 @@ const Errors = () => {
                             title="View Document"
                             onClick={(event) => {
                               event.stopPropagation();
-                              openInvoiceModal(err.id);
+                              openInvoiceModal(err);
                             }}
                           >
                             <Eye size={16} />
@@ -454,7 +452,7 @@ const Errors = () => {
               <button
                 className="btn btn-outline"
                 type="button"
-                onClick={() => openInvoiceModal(selectedErrorData?.id)}
+                onClick={() => openInvoiceModal(selectedErrorData)}
                 disabled={!selectedErrorData}
               >
                 <Eye size={16} /> View Document
@@ -535,9 +533,9 @@ const Errors = () => {
       <InvoiceDetailsModal
         isOpen={isInvoiceModalOpen}
         onClose={() => setIsInvoiceModalOpen(false)}
-        invoiceId={modalInvoiceId}
-        invoice={errors.find((err) => err.id === modalInvoiceId)?.rawData}
-        documentType="invoice"
+        invoiceId={modalInvoice?.id}
+        invoice={modalInvoice?.rawData}
+        documentType={getSalesDocumentType(modalInvoice?.docType)}
       />
     </div>
   );

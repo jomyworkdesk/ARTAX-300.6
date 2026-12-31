@@ -1,30 +1,32 @@
 const invoiceService = require("./invoiceService");
 const taxillaService = require("./taxillaService");
+const { invoiceDocType, getSendDocuments } = require("../utils/outboundDocType");
 
 const INVOICE_DOC_TYPE = 4;
 
-const sendInvoice = async ({ invoiceNumber, createdBy }) =>
+const sendInvoice = async ({ invoiceNumber, createdBy, docType = INVOICE_DOC_TYPE }) =>
     taxillaService.sendGeneratedXml({
         generateXml: () => invoiceService.getSingleInvoiceXml(
             invoiceNumber,
-            INVOICE_DOC_TYPE,
+            docType,
             { notifyArtaxError: true }
         ),
         createdBy,
         invNumber: invoiceNumber,
-        docType: INVOICE_DOC_TYPE
+        docType
     });
 
 
 const sendInvoicesSequentially = async ({ invoiceNumbers, createdBy }) => {
     const results = [];
 
-    for (const invoiceNumber of invoiceNumbers) {
+    for (const { invoiceNumber, docType } of getSendDocuments(invoiceNumbers, invoiceDocType)) {
         try {
-            const result = await sendInvoice({ invoiceNumber, createdBy });
+            const result = await sendInvoice({ invoiceNumber, createdBy, docType });
 
             results.push({
                 invoiceNumber,
+                docType,
                 success: true,
                 statusCode: result.statusCode,
                 responseMessage: result.responseMessage,
@@ -33,6 +35,7 @@ const sendInvoicesSequentially = async ({ invoiceNumbers, createdBy }) => {
         } catch (error) {
             results.push({
                 invoiceNumber,
+                docType,
                 success: false,
                 message: error.message || "Failed to send invoice XML"
             });

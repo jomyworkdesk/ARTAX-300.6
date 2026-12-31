@@ -235,7 +235,7 @@ const buildQueueDateFilter = (fromDate, toDate, alias = "q") => {
     return conditions.length ? ` WHERE ${conditions.join(" AND ")}` : "";
 };
 
-const getDashboardCounts = async (fromDate, toDate, docType = INVOICE_DOC_TYPE) => {
+const getDashboardCounts = async (fromDate, toDate) => {
     const dateFilter = buildQueueDateFilter(fromDate, toDate, "q");
     const result = await db.queryUnsafe(`
         SELECT
@@ -248,13 +248,13 @@ const getDashboardCounts = async (fromDate, toDate, docType = INVOICE_DOC_TYPE) 
             COUNT(DISTINCT CASE WHEN TRY_CONVERT(int, q.Status) = 4 THEN q.QueueID END) AS failed,
             COUNT(DISTINCT CASE WHEN TRY_CONVERT(int, q.Status) = 6 THEN q.QueueID END) AS error
         FROM E_InvoiceQueue q
-        WHERE q.DocType = ${docType}
+        WHERE q.DocType IN (4, 11)
         ${dateFilter.replace('WHERE', 'AND')}
     `);
     return result[0] || {};
 };
 
-const getInvoicesByType = async (type, fromDate, toDate, docType = INVOICE_DOC_TYPE) => {
+const getInvoicesByType = async (type, fromDate, toDate) => {
     const dateFilter = buildInvoiceDateFilter(fromDate, toDate, "e");
 
     if (type === "pending" || type === "sent" || type === "success" || type === "received" || type === "error" || type === "failed") {
@@ -274,6 +274,7 @@ const getInvoicesByType = async (type, fromDate, toDate, docType = INVOICE_DOC_T
         return db.queryUnsafe(`
             SELECT
                 e.invoice_no AS InvoiceNumber,
+                e.DocType,
                 MAX(e.AutoIndex) AS AutoIndex,
                 MAX(COALESCE(q.QueueID, 0)) AS QueueID,
                 MAX(e.invoice_issue_date) AS InvoiceIssueDate,
@@ -293,9 +294,9 @@ ${OUTBOUND_TRANSACTION_RESPONSE_FIELDS}
 ${OUTBOUND_TRANSACTION_JOIN}
             WHERE ${statusCondition}
             ${statusCode === 1 ? "AND ISNULL(q.IsInvoiced, 0) = 1" : ""}
-            AND e.DocType = ${docType} AND q.DocType = ${docType}
+            AND e.DocType IN (4, 11)
             ${dateFilter}
-            GROUP BY e.invoice_no
+            GROUP BY e.invoice_no, e.DocType
             ORDER BY MAX(COALESCE(q.QueueID, 0)) DESC
         `);
     }
@@ -303,6 +304,7 @@ ${OUTBOUND_TRANSACTION_JOIN}
         return db.queryUnsafe(`
             SELECT
                 e.invoice_no AS InvoiceNumber,
+                e.DocType,
                 MAX(e.AutoIndex) AS AutoIndex,
                 MAX(COALESCE(q.QueueID, 0)) AS QueueID,
                 MAX(e.invoice_issue_date) AS InvoiceIssueDate,
@@ -321,9 +323,9 @@ ${OUTBOUND_TRANSACTION_RESPONSE_FIELDS}
                 ON e.invoice_no = q.InvNumber AND e.DocType = q.DocType
 ${OUTBOUND_TRANSACTION_JOIN}
             WHERE ISNULL(q.IsInvoiced, 0) = 1
-            AND e.DocType = ${docType} AND q.DocType = ${docType}
+            AND e.DocType IN (4, 11)
             ${dateFilter}
-            GROUP BY e.invoice_no
+            GROUP BY e.invoice_no, e.DocType
             ORDER BY MAX(COALESCE(q.QueueID, 0)) DESC
         `);
     }
@@ -334,6 +336,7 @@ ${OUTBOUND_TRANSACTION_JOIN}
             SELECT
                 MAX(e.invoice_txn_type_code) AS EINVOICETYPE,
                 e.invoice_no AS InvNumber,
+                e.DocType,
                 MAX(e.AutoIndex) AS AutoIndex,
                 MAX(e.invoice_issue_date) AS InvDate,
                 CONVERT(varchar(19), MAX(e.created_at), 120) AS CreatedAt,
@@ -349,15 +352,16 @@ ${OUTBOUND_TRANSACTION_RESPONSE_FIELDS}
                 ON e.invoice_no = q.InvNumber AND e.DocType = q.DocType
 ${OUTBOUND_TRANSACTION_JOIN}
             WHERE TRY_CONVERT(int, q.Status) = 6
-            AND e.DocType = ${docType} AND q.DocType = ${docType}
+            AND e.DocType IN (4, 11)
             ${dateFilter}
-            GROUP BY e.invoice_no
+            GROUP BY e.invoice_no, e.DocType
             ORDER BY MAX(COALESCE(q.QueueID, 0)) DESC
         `);
     }
     return db.queryUnsafe(`
         SELECT
             e.invoice_no AS InvoiceNumber,
+            e.DocType,
             MAX(e.AutoIndex) AS AutoIndex,
             MAX(COALESCE(q.QueueID, 0)) AS QueueID,
             MAX(e.invoice_issue_date) AS InvoiceIssueDate,
@@ -376,11 +380,10 @@ ${OUTBOUND_TRANSACTION_RESPONSE_FIELDS}
             ON e.invoice_no = q.InvNumber AND e.DocType = q.DocType
 ${OUTBOUND_TRANSACTION_JOIN}
         WHERE 1 = 1
-        AND e.DocType = ${docType}
-        AND (q.QueueID IS NULL OR q.DocType = ${docType})
+        AND e.DocType IN (4, 11)
         AND (q.QueueID IS NULL OR ISNULL(TRY_CONVERT(int, q.Status), -1) <> 0)
         ${dateFilter}
-        GROUP BY e.invoice_no
+        GROUP BY e.invoice_no, e.DocType
         ORDER BY MAX(COALESCE(q.QueueID, 0)) DESC
     `);
 };
@@ -391,16 +394,18 @@ const getFailedInvoiceErrors = async (fromDate, toDate) => {
     return db.queryUnsafe(`
         SELECT
             EQ.InvNumber,
+            EQ.DocType,
+            EQ.AutoIndex,
             MAX(EQ.InvDate) AS InvDate,
             MAX(E.EInvoiceType) AS EInvoiceType,
             MAX(E.buyer_name) AS buyer_name,
             MAX(E.invoice_total_with_tax) AS AMOUNT
         FROM E_InvoiceQueue EQ
         LEFT JOIN E_Invoicing E
-            ON EQ.INVNUMBER = E.invoice_no
+            ON EQ.INVNUMBER = E.invoice_no AND EQ.DocType = E.DocType
         WHERE TRY_CONVERT(int, EQ.Status) IN (4)
         ${dateFilter}
-        GROUP BY EQ.InvNumber
+        GROUP BY EQ.InvNumber, EQ.DocType, EQ.AutoIndex
         ORDER BY MAX(EQ.InvDate) DESC, EQ.InvNumber DESC
     `);
 };
@@ -410,7 +415,8 @@ const getArtaxInvoiceErrors = async (fromDate, toDate) => {
 
     return db.queryUnsafe(`
         SELECT
-        EQ.AutoIndex,
+            EQ.AutoIndex,
+            EQ.DocType,
             EQ.InvNumber,
             MAX(EQ.InvDate) AS InvDate,
             MAX(E.EInvoiceType) AS EInvoiceType,
@@ -418,42 +424,53 @@ const getArtaxInvoiceErrors = async (fromDate, toDate) => {
             MAX(E.invoice_total_with_tax) AS AMOUNT
         FROM E_InvoiceQueue EQ
         LEFT JOIN E_Invoicing E
-            ON EQ.INVNUMBER = E.invoice_no
+            ON EQ.INVNUMBER = E.invoice_no AND EQ.DocType = E.DocType
         WHERE TRY_CONVERT(int, EQ.Status) IN (6)
         ${dateFilter}
-        GROUP BY EQ.InvNumber , EQ.AutoIndex
+        GROUP BY EQ.InvNumber, EQ.DocType, EQ.AutoIndex
         ORDER BY MAX(EQ.InvDate) DESC, EQ.InvNumber DESC
     `);
 };
 
-const getInvoiceResponseLogs = async (invNumber) => {
-    const sanitizedInvNumber = String(invNumber || "").replace(/'/g, "''");
+// Historical logs have no DocType. Only narrow the history for shared numbers.
+const HAS_OTHER_DOC_TYPE = `EXISTS (
+    SELECT 1 FROM E_InvoiceQueue
+    WHERE InvNumber = @p0 AND DocType <> @p1
+)`;
 
-    if (!sanitizedInvNumber) {
-        return [];
-    }
-
-    return db.queryUnsafe(`
+const getInvoiceResponseLogs = async (invNumber, docType = null) => {
+    if (!invNumber) return [];
+    return db.queryStatement(`
         SELECT
             [Id],
             [InvNumber],
             [status],
             [responseCreatedDate],
             [responseMessage]
-        FROM [e_invoice_response_log]
-        WHERE [InvNumber] = '${sanitizedInvNumber}'
+        FROM [e_invoice_response_log] l
+        WHERE l.InvNumber = @p0
+          AND (NOT ${HAS_OTHER_DOC_TYPE} OR EXISTS (
+              SELECT 1 FROM E_InvoiceQueue q
+              WHERE q.InvNumber = @p0 AND q.DocType = @p1
+                AND q.instanceIdentifier = l.instanceIdentifier
+          ))
         ORDER BY [Id] DESC
-    `);
+    `, [invNumber, docType]);
 };
 
-const getArtaxErrorsResponse = async (invNumber) => {
-    const sanitizedInvNumber = String(invNumber || "").replace(/'/g, "''");
-
-    if (!sanitizedInvNumber) {
-        return [];
-    }
-
-    return db.queryUnsafe(`
+const getArtaxErrorsResponse = async (invNumber, docType = null) => {
+    if (!invNumber) return [];
+    // Validation errors have no instance identifier. Use the queue error when ambiguous.
+    return db.queryStatement(`
+        IF ${HAS_OTHER_DOC_TYPE}
+        BEGIN
+            SELECT QueueID AS Id, InvNumber, 'ARTAX_ERROR' AS [status],
+                   IsArtaxErrorAt AS responseCreatedDate, ErrorMessage AS responseMessage
+            FROM E_InvoiceQueue
+            WHERE InvNumber = @p0 AND DocType = @p1 AND IsArtaxError = 1
+            ORDER BY QueueID DESC
+            RETURN
+        END
         SELECT
             [Id],
             [InvNumber],
@@ -461,16 +478,15 @@ const getArtaxErrorsResponse = async (invNumber) => {
            [ErrorAt] as  [responseCreatedDate],
            [Error] as  [responseMessage]
         FROM [E_InvoiceError]
-        WHERE [InvNumber] = '${sanitizedInvNumber}'
+        WHERE [InvNumber] = @p0
         and status = 'ARTAX_ERROR'
         ORDER BY [Id] DESC
-    `);
+    `, [invNumber, docType]);
 };
 
 
 const getInvoiceDetails = async (invNumber, docType = INVOICE_DOC_TYPE) => {
-    const sanitizedInvNumber = String(invNumber).replace(/'/g, "''");
-    const result = await db.queryUnsafe(`
+    const result = await db.queryStatement(`
         SELECT
             ${INVOICE_DETAIL_FIELDS},
             ${invoicePdfDisplayFields},
@@ -487,10 +503,9 @@ const getInvoiceDetails = async (invNumber, docType = INVOICE_DOC_TYPE) => {
         FROM ${INVOICE_TABLE} e
         ${OUT_DOCUMENT_APPLY}
         LEFT JOIN E_InvoiceQueue q ON e.invoice_no = q.InvNumber AND e.DocType = q.DocType
-        WHERE e.invoice_no = '${sanitizedInvNumber}'
-        AND e.DocType = ${docType} AND (q.QueueID IS NULL OR q.DocType = ${docType})
+        WHERE e.invoice_no = @p0 AND e.DocType = @p1
         ORDER BY e.ID ASC
-    `);
+    `, [invNumber, docType]);
     return result;
 };
 

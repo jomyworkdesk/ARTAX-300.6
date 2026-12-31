@@ -177,8 +177,8 @@ const Dashboard = () => {
       const purchaseActivityData = purchaseActivityRes.ok ? await purchaseActivityRes.json() : [];
 
       const mergedTx = [
-        ...(Array.isArray(invTxData) ? invTxData : []).map(inv => ({ ...inv, docTypeLabel: 'Invoice', docType: 4 })),
-        ...(Array.isArray(cnTxData) ? cnTxData : []).map(cn => ({ ...cn, docTypeLabel: 'Credit Note', docType: 1 }))
+        ...(Array.isArray(invTxData) ? invTxData : []).map(inv => ({ ...inv, docTypeLabel: 'Invoice', docType: inv.DocType ?? 4 })),
+        ...(Array.isArray(cnTxData) ? cnTxData : []).map(cn => ({ ...cn, docTypeLabel: 'Credit Note', docType: cn.DocType ?? 1 }))
       ].filter(txn => String(txn.Status ?? '').trim() !== '0')
         .sort((a, b) => {
           const qa = Number(a.QueueID || 0);

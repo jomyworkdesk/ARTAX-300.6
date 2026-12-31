@@ -4,7 +4,7 @@ import { X, FileText, Download, RotateCw, Send, AlertCircle, Pencil } from 'luci
 import { useSnackbar } from '../Snackbar';
 import SupportingDocumentEntryModal from './SupportingDocumentEntryModal';
 import { generateInvoicePdf } from '../../utils/invoicePdf';
-import { getDocumentTypeConfig, getSendUrl, getXmlUrl } from '../../utils/documentTypeConfig';
+import { getDocumentTypeConfig, getRowDocType, getSendUrl, getXmlUrl } from '../../utils/documentTypeConfig';
 import { API_BASE_URL, apiFetch, validateSendConfiguration } from '../../services/apiService';
 
 import './InvoiceDetailsModal.css';
@@ -568,6 +568,7 @@ const InvoiceDetailsModal = ({ isOpen, onClose, invoice, invoiceId, documentType
   };
 
   const documentConfig = getDocumentTypeConfig(documentType);
+  const docType = getRowDocType(invoice, documentType);
 
   const currentStatus = details?.Status ?? details?.STATUS ?? details?.status ?? invoice?.Status ?? invoice?.STATUS ?? invoice?.status;
   const isStatusThree = currentStatus === 3 || currentStatus === '3';
@@ -598,7 +599,7 @@ const InvoiceDetailsModal = ({ isOpen, onClose, invoice, invoiceId, documentType
 
   const loadInvoiceDetails = async (invoiceNumber) => {
     const response = await apiFetch(
-      `${documentConfig.detailsUrl}/${encodeURIComponent(invoiceNumber)}`
+      `${documentConfig.detailsUrl}/${encodeURIComponent(invoiceNumber)}?docType=${docType}`
     );
     const data = await response.json();
     const rows = Array.isArray(data) ? data : data ? [data] : [];
@@ -619,7 +620,7 @@ const InvoiceDetailsModal = ({ isOpen, onClose, invoice, invoiceId, documentType
           setDetails(null);
         });
     }
-  }, [isOpen, invoice?.InvoiceNumber, invoice?.InvNumber, invoiceId, documentType]);
+  }, [isOpen, invoice?.InvoiceNumber, invoice?.InvNumber, invoiceId, documentType, docType]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -668,9 +669,9 @@ const InvoiceDetailsModal = ({ isOpen, onClose, invoice, invoiceId, documentType
           invoiceNumbers: [{
             InvNumber: invoiceNumber,
             AutoIndex: autoIndex,
-            DocType: documentConfig.docType
+            DocType: docType
           }],
-          docType: documentConfig.docType
+          docType
         })
       });
 
@@ -700,7 +701,7 @@ const InvoiceDetailsModal = ({ isOpen, onClose, invoice, invoiceId, documentType
     }
 
     try {
-      const response = await apiFetch(getXmlUrl(documentType, invoiceNumber));
+      const response = await apiFetch(getXmlUrl(documentType, invoiceNumber, docType));
 
       if (!response.ok) {
         throw new Error(`Failed to export ${documentConfig.itemLabel.toLowerCase()} XML`);
@@ -733,6 +734,7 @@ const InvoiceDetailsModal = ({ isOpen, onClose, invoice, invoiceId, documentType
         details,
         invoice,
         lineItems,
+        // Both sources use the same PDF layout for each document category.
         docType: documentConfig.docType,
         vatBreakdown: buildTaxSubtotalRows()
       });
@@ -752,7 +754,7 @@ const InvoiceDetailsModal = ({ isOpen, onClose, invoice, invoiceId, documentType
       return;
     }
 
-    const params = new URLSearchParams({ invnum: invoiceNumber });
+    const params = new URLSearchParams({ invnum: invoiceNumber, docType });
     const fromDate = formatDateForInput(invoiceDate);
     if (fromDate) params.set('fromDate', fromDate);
 
@@ -783,7 +785,7 @@ const InvoiceDetailsModal = ({ isOpen, onClose, invoice, invoiceId, documentType
       await validateSendConfiguration();
 
       const response = await apiFetch(
-        getSendUrl(documentType, invoiceNumber),
+        getSendUrl(documentType, invoiceNumber, docType),
         {
           method: 'POST'
         }
@@ -1077,6 +1079,7 @@ const InvoiceDetailsModal = ({ isOpen, onClose, invoice, invoiceId, documentType
         onClose={() => setIsOutDocumentModalOpen(false)}
         invoiceNumber={currentInvoiceNumber}
         documentConfig={documentConfig}
+        docType={docType}
         onSaved={() => loadInvoiceDetails(currentInvoiceNumber)}
       />
     </>

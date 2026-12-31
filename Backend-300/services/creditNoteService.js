@@ -39,7 +39,7 @@ const validateCreditNoteRows = async (rows, { notifyArtaxError = false } = {}) =
             header: row,
             error: {
                 invoiceNumber,
-                docType: CREDIT_NOTE_DOC_TYPE,
+                docType: row.DocType ?? CREDIT_NOTE_DOC_TYPE,
                 missingFields: ["preceding_invoice_ref"]
             }
         });
@@ -50,22 +50,22 @@ const validateCreditNoteRows = async (rows, { notifyArtaxError = false } = {}) =
     if (!invoiceNumbers.length) return;
 
     for (const invoiceNumber of invoiceNumbers) {
+        const validation = errorsByInvoice.get(invoiceNumber);
         await queueRepository.markArtaxErrorByInvoiceNumber({
             invNumber: invoiceNumber,
-            docType: CREDIT_NOTE_DOC_TYPE,
+            docType: validation.error.docType,
             errorMessage: MISSING_PRECEDING_INVOICE_REF_ERROR
         });
 
         if (notifyArtaxError) {
             try {
-                const validation = errorsByInvoice.get(invoiceNumber);
                 await insertAndSendArtaxError({
                     group: {
                         invoiceNumber,
                         header: validation.header
                     },
                     errors: [validation.error],
-                    docType: CREDIT_NOTE_DOC_TYPE,
+                    docType: validation.error.docType,
                     errorMessage: MISSING_PRECEDING_INVOICE_REF_ERROR
                 });
             } catch (error) {
@@ -96,7 +96,7 @@ const getSelectedCreditNotesXml = async (invoiceNumbers, options = {}) => {
 };
 
 const getSingleCreditNoteXml = async (invoiceNumber, options = {}) => {
-    const rows = await creditNoteRepository.getCreditNoteDetails(invoiceNumber);
+    const rows = await creditNoteRepository.getCreditNoteDetails(invoiceNumber, options.docType);
     await validateCreditNoteRows(rows, options);
     return buildCreditNoteXml(rows, "No credit notes found");
 };
@@ -105,16 +105,16 @@ const getDashboard = async (fromDate, toDate) =>
     creditNoteRepository.getDashboardCounts(fromDate, toDate);
 const getCreditNotes = async (type, fromDate, toDate) =>
     creditNoteRepository.getCreditNotesByType(type, fromDate, toDate);
-const getCreditNoteDetails = async (invNumber) =>
-    creditNoteRepository.getCreditNoteDetails(invNumber);
-const getCreditNoteOutDocument = async (invNumber) =>
-    getInvoiceOutDocument(invNumber, CREDIT_NOTE_DOC_TYPE);
-const getCreditNoteOutDocumentAttachment = async (invNumber) =>
-    getInvoiceOutDocumentAttachment(invNumber, CREDIT_NOTE_DOC_TYPE);
+const getCreditNoteDetails = async (invNumber, docType) =>
+    creditNoteRepository.getCreditNoteDetails(invNumber, docType);
+const getCreditNoteOutDocument = async (invNumber, docType = CREDIT_NOTE_DOC_TYPE) =>
+    getInvoiceOutDocument(invNumber, docType);
+const getCreditNoteOutDocumentAttachment = async (invNumber, docType = CREDIT_NOTE_DOC_TYPE) =>
+    getInvoiceOutDocumentAttachment(invNumber, docType);
 const getCreditNoteOutDocumentOptions = async () =>
     getInvoiceOutDocumentOptions();
-const saveCreditNoteOutDocument = async (invoiceNumber, body) =>
-    saveInvoiceOutDocument(invoiceNumber, body, CREDIT_NOTE_DOC_TYPE);
+const saveCreditNoteOutDocument = async (invoiceNumber, body, docType = CREDIT_NOTE_DOC_TYPE) =>
+    saveInvoiceOutDocument(invoiceNumber, body, docType);
 
 module.exports = {
     getCreditNotesXml,

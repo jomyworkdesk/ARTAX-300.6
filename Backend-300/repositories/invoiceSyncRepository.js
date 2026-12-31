@@ -1,4 +1,5 @@
 const db = require("../db");
+const { AR_QUEUE_EXISTS, isArDocType, fetchArInvoiceSourceRows } = require("./arInvoiceSyncRepository");
 const SYNC_BATCH_SIZE = 2;
 const SPEC_IDENTIFIER = "urn:peppol:pint:billing-1@ae-1";
 const BUSINESS_PROCESS_TYPE = "urn:peppol:bis:billing";
@@ -40,15 +41,21 @@ const buildDocFilter = (documents) =>
                 return `(EQ.QueueID = ${queueId})`;
             }
 
+            const docType = doc.DocType == null || doc.DocType === "" ? null : Number(doc.DocType);
+            const invNumber = String(doc.InvNumber ?? "").trim().replace(/'/g, "''");
             if (autoIndex !== null) {
-                const docType = doc.DocType == null || doc.DocType === "" ? null : Number(doc.DocType);
+                if (isArDocType(docType)) {
+                    return `(EQ.AutoIndex = ${autoIndex} AND EQ.DocType = ${docType} AND EQ.InvNumber = '${invNumber}')`;
+                }
                 if (Number.isFinite(docType)) {
                     return `(EQ.AutoIndex = ${autoIndex} AND EQ.DocType = ${docType})`;
                 }
-                return `(EQ.AutoIndex = ${autoIndex})`;
+                return `(EQ.AutoIndex = ${autoIndex} AND (EQ.DocType NOT IN (11, 13) OR EQ.InvNumber = '${invNumber}'))`;
             }
 
-            const invNumber = String(doc.InvNumber).trim().replace(/'/g, "''");
+            if (Number.isFinite(docType)) {
+                return `(RTRIM(EQ.InvNumber) = '${invNumber}' AND EQ.DocType = ${docType})`;
+            }
             return `(RTRIM(EQ.InvNumber) = '${invNumber}')`;
         })
         .join(" OR ");
@@ -114,7 +121,7 @@ const buildDecimalValues = (row) => ({
     total_doc_charges: toDecimal(row.TotalDocCharges),
     paid_amount: toDecimal(row.PaidAmount),
     rounding_amount: toDecimal(row.RoundingAmount),
-    amount_due: toDecimal(row.InvTotIncl),
+    amount_due: toDecimal(row.AmountDue ?? row.InvTotIncl),
     invoiced_qty: toDecimal(row.InvoicedQuantity),
     invoice_line_net_amt: toDecimal(row.VatCatTaxableAmount ?? row.LineExtensionAmount),
     line_allow_percent: toDecimal(row.LineAllowPercent),
@@ -127,30 +134,32 @@ const buildDecimalValues = (row) => ({
     item_price_base_qty: toDecimal(row.ItemPriceBaseQty, 1),
     item_price_discount: toDecimal(row.ItemPriceDiscount),
     item_gross_price: toDecimal(row.ItemGrossPrice),
-    invoice_line_amt_aed: toDecimal(row.VatCatTaxableAmount ?? row.LineExtensionAmount)
-        + toDecimal(row.VatCatTaxAmount ?? row.LineTax),
-    vat_line_amt_aed: toDecimal(row.VatCatTaxAmount ?? row.LineTax)
+    invoice_line_amt_aed: toDecimal(row.InvoiceLineAmountAed,
+        toDecimal(row.VatCatTaxableAmount ?? row.LineExtensionAmount)
+            + toDecimal(row.VatCatTaxAmount ?? row.LineTax)),
+    vat_line_amt_aed: toDecimal(row.VatLineAmountAed ?? row.VatCatTaxAmount ?? row.LineTax)
 });
 
 const lockPendingQueue = async (client = db) => {
-    const result = await client.query`
+    const result = await client.queryStatement(`
         ;WITH next_queue AS (
-            SELECT TOP (${SYNC_BATCH_SIZE}) QueueID
-            FROM E_InvoiceQueue q
-            WHERE ISNULL(q.IsInvoiced, 0) = 0
-              AND ISNULL(q.IsProcessing, 0) = 0
+            SELECT TOP (@p0) QueueID
+            FROM E_InvoiceQueue EQ
+            WHERE ISNULL(EQ.IsInvoiced, 0) = 0
+              AND ISNULL(EQ.IsProcessing, 0) = 0
               AND (
-                  (q.DocType = 4 AND EXISTS (
+                  (EQ.DocType = 4 AND EXISTS (
                       SELECT 1
                       FROM OEINVH OE
-                      WHERE OE.INVUNIQ = q.AutoIndex
+                      WHERE OE.INVUNIQ = EQ.AutoIndex
                   ))
                   OR
-                  (q.DocType = 1 AND EXISTS (
+                  (EQ.DocType = 1 AND EXISTS (
                       SELECT 1
                       FROM OECRDH CR
-                      WHERE CR.CRDUNIQ = q.AutoIndex
+                      WHERE CR.CRDUNIQ = EQ.AutoIndex
                   ))
+                  OR ${AR_QUEUE_EXISTS}
               )
             ORDER BY QueueID ASC
         )
@@ -159,7 +168,7 @@ const lockPendingQueue = async (client = db) => {
             Status = '0'
         OUTPUT inserted.QueueID, inserted.AutoIndex, inserted.InvNumber, inserted.DocType
         WHERE QueueID IN (SELECT QueueID FROM next_queue)
-    `;
+    `, [SYNC_BATCH_SIZE]);
     return result;
 };
 
@@ -210,6 +219,18 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
         ORDER BY CO.ORGID
     `);
 
+    const seller = sellerRows[0] || {};
+    const oeRows = normalizedDocuments.some((doc) => !isArDocType(doc.DocType))
+        ? await fetchOeInvoiceSourceRows(client, docFilter)
+        : [];
+    const arRows = normalizedDocuments.some((doc) => doc.DocType == null || isArDocType(doc.DocType))
+        ? await fetchArInvoiceSourceRows(client, docFilter)
+        : [];
+
+    return [...oeRows, ...arRows].map((row) => ({ ...row, ...seller }));
+};
+
+const fetchOeInvoiceSourceRows = async (client, docFilter) => {
     const headerRows = await client.queryUnsafe(`
         SELECT
             EQ.QueueID AS QueueID,
@@ -494,7 +515,6 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
         WHERE (${docFilter}) AND EQ.DocType = 1
     `);
 
-    const seller = sellerRows[0] || {};
     const allHeaderRows = [...headerRows, ...creditHeaderRows];
     const allLineRows = [...lineRows, ...creditLineRows];
     const headerMap = new Map(
@@ -520,7 +540,6 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
             return {
                 ...header,
                 ...line,
-                ...seller,
                 TotalInvoiceAmt: totalsByInvoice.get(rowKey) || 0
             };
         })
@@ -530,8 +549,9 @@ const fetchInvoiceSourceRows = async (client = db, documents) => {
 const upsertInvoiceRow = async (client = db, row) => {
     const decimals = buildDecimalValues(row);
     const invoicePeriod = getInvoicePeriod(row.InvoiceIssueDate);
-    const invoiceLineId = Number(row.DocType) === 4 ? row.InvoiceLineIdentifier : null;
-    const isForeignInvoice = Number(row.DocType) === 4 && Boolean(row.SourceCurrencyCode?.trim());
+    const isInvoice = [4, 11].includes(Number(row.DocType));
+    const invoiceLineId = isInvoice ? row.InvoiceLineIdentifier : null;
+    const isForeignInvoice = isInvoice && Boolean(row.SourceCurrencyCode?.trim());
     const invoiceObjIdentifier = isForeignInvoice ? "AED" : null;
     const invoiceDocTypeCode = isForeignInvoice ? "aedtotal-incl-vat" : null;
     const invoiceDocDescription = isForeignInvoice ? row.InvoiceTotalWithTaxAed : null;
@@ -544,6 +564,7 @@ const upsertInvoiceRow = async (client = db, row) => {
             SELECT 1 FROM E_Invoicing
             WHERE DocType = ${row.DocType}
               AND invoice_line_id = ${row.InvoiceLineIdentifier}
+              AND (DocType NOT IN (11, 13) OR invoice_no = ${row.InvoiceNumber})
               AND (AutoIndex = ${row.ReferenceNumber}
                    OR ((AutoIndex IS NULL OR AutoIndex = 0) AND invoice_no = ${row.InvoiceNumber}))
         )
@@ -692,6 +713,7 @@ const upsertInvoiceRow = async (client = db, row) => {
                 updated_at = GETDATE()
             WHERE DocType = ${row.DocType}
               AND invoice_line_id = ${row.InvoiceLineIdentifier}
+              AND (DocType NOT IN (11, 13) OR invoice_no = ${row.InvoiceNumber})
               AND (AutoIndex = ${row.ReferenceNumber}
                    OR ((AutoIndex IS NULL OR AutoIndex = 0) AND invoice_no = ${row.InvoiceNumber}))
         END

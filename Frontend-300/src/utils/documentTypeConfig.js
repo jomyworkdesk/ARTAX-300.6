@@ -7,6 +7,7 @@ const withDetailsUrl = (config) => ({
 
 const INVOICE_CONFIG = withDetailsUrl({
   docType: 4,
+  arDocType: 11,
   title: 'Invoice',
   listTitle: 'Invoice',
   itemLabel: 'invoice',
@@ -21,6 +22,7 @@ const INVOICE_CONFIG = withDetailsUrl({
 
 const CREDIT_NOTE_CONFIG = withDetailsUrl({
   docType: 1,
+  arDocType: 13,
   title: 'Credit Note',
   listTitle: 'CreditNote',
   itemLabel: 'credit note',
@@ -72,12 +74,29 @@ export const getDocumentTypeConfig = (documentType = 'invoice') =>
       ? PURCHASE_CONFIG
       : INVOICE_CONFIG;
 
-export const getXmlUrl = (documentType, documentNumber) => {
-  const { detailsUrl } = getDocumentTypeConfig(documentType);
-  return `${detailsUrl}/${encodeURIComponent(documentNumber)}/xml`;
+export const getRowDocType = (row, documentType = 'invoice') =>
+  Number(row?.DocType ?? row?.docType ?? row?.doc_type ?? getDocumentTypeConfig(documentType).docType);
+
+export const getSalesDocumentType = (docType) =>
+  [CREDIT_NOTE_CONFIG.docType, CREDIT_NOTE_CONFIG.arDocType].includes(Number(docType))
+    ? 'creditNote'
+    : 'invoice';
+
+export const getSalesDocumentLabel = (row) => {
+  const docType = getRowDocType(row);
+  const config = getDocumentTypeConfig(getSalesDocumentType(docType));
+  const title = row.EInvoiceType || row.EINVOICETYPE || config.title;
+  return docType === config.arDocType ? `AR ${title}` : title;
 };
 
-export const getSendUrl = (documentType, documentNumber) => {
+export const getXmlUrl = (documentType, documentNumber, docType) => {
   const { detailsUrl } = getDocumentTypeConfig(documentType);
-  return `${detailsUrl}/${encodeURIComponent(documentNumber)}/send`;
+  const query = docType == null ? '' : `?docType=${docType}`;
+  return `${detailsUrl}/${encodeURIComponent(documentNumber)}/xml${query}`;
+};
+
+export const getSendUrl = (documentType, documentNumber, docType) => {
+  const { detailsUrl } = getDocumentTypeConfig(documentType);
+  const query = docType == null ? '' : `?docType=${docType}`;
+  return `${detailsUrl}/${encodeURIComponent(documentNumber)}/send${query}`;
 };

@@ -1,5 +1,6 @@
 const db = require("../db");
 const invoiceSyncRepository = require("../repositories/invoiceSyncRepository");
+const { isArDocType } = require("../repositories/arInvoiceSyncRepository");
 
 const UPSERT_CONCURRENCY = 5;
 let isRunning = false;
@@ -29,12 +30,23 @@ const hasDocumentNumber = (value) =>
 
 const getDocumentKey = (document) => {
     const autoIndex = normalizeAutoIndex(document?.AutoIndex);
-    if (autoIndex !== null) return `auto:${document.DocType ?? ""}:${autoIndex}`;
+    if (autoIndex !== null) {
+        const key = `auto:${document.DocType ?? ""}:${autoIndex}`;
+        return isArDocType(document.DocType) ? `${key}:${String(document.InvNumber).trim()}` : key;
+    }
 
     return `inv:${String(document.InvNumber).trim()}::${document.DocType ?? ""}`;
 };
 
+const sourceDocument = (row) => ({
+    AutoIndex: row.ReferenceNumber,
+    InvNumber: row.InvoiceNumber,
+    DocType: row.DocType
+});
+
 const getDocumentMatchKeys = (document) => {
+    if (isArDocType(document.DocType)) return [getDocumentKey(document)];
+
     const keys = [];
     const autoIndex = normalizeAutoIndex(document?.AutoIndex);
 
@@ -53,7 +65,7 @@ const normalizeDocuments = (documents = [], defaultDocType = null) => {
     documents.forEach((document) => {
         const InvNumber = typeof document === "object" ? document.InvNumber : document;
         const AutoIndex = typeof document === "object" ? normalizeAutoIndex(document.AutoIndex) : null;
-        const rawDocType = typeof document === "object" ? document.DocType : defaultDocType;
+        const rawDocType = typeof document === "object" ? document.DocType ?? defaultDocType : defaultDocType;
         const DocType = rawDocType === null || rawDocType === undefined || rawDocType === ""
             ? null
             : Number(rawDocType);
@@ -92,7 +104,7 @@ const syncInvoiceNumbers = async (documents = [], defaultDocType = null) => {
     );
     const uniqueRows = [
         ...new Map(
-            rows.map((row) => [`${row.DocType}:${row.ReferenceNumber}:${row.InvoiceLineIdentifier}`, row])
+            rows.map((row) => [`${getDocumentKey(sourceDocument(row))}:${row.InvoiceLineIdentifier}`, row])
         ).values()
     ];
 
@@ -104,10 +116,8 @@ const syncInvoiceNumbers = async (documents = [], defaultDocType = null) => {
         ...new Map(
             uniqueRows
                 .filter((row) => row.InvoiceNumber)
-                .map((row) => [
-                    getDocumentKey({ AutoIndex: row.ReferenceNumber, InvNumber: row.InvoiceNumber, DocType: row.DocType }),
-                    { AutoIndex: row.ReferenceNumber, InvNumber: row.InvoiceNumber, DocType: row.DocType }
-                ])
+                .map(sourceDocument)
+                .map((document) => [getDocumentKey(document), document])
         ).values()
     ];
 

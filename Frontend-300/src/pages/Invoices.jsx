@@ -4,7 +4,7 @@ import { Search, Eye, Info, ChevronLeft, ChevronRight, Send, ArrowRight, AlertTr
 import { useSnackbar } from '../components/Snackbar';
 import InvoiceDetailsModal from '../components/Invoices/InvoiceDetailsModal';
 import PurchaseTransactionModal from '../components/Invoices/PurchaseTransactionModal';
-import { getDocumentTypeConfig } from '../utils/documentTypeConfig';
+import { getDocumentTypeConfig, getRowDocType } from '../utils/documentTypeConfig';
 import { API_BASE_URL, apiFetch, validateSendConfiguration } from '../services/apiService';
 import '../Styles/Invoices.css';
 
@@ -259,6 +259,8 @@ const Invoices = ({ initialDocumentType = 'invoice' }) => {
 
   const displayInvoices = apiInvoices.map(item => ({
     id: item.InvoiceNumber || item.InvNumber || '',
+    rowKey: `${getRowDocType(item, activeDocumentType)}:${item.InvoiceNumber || item.InvNumber}`,
+    docType: getRowDocType(item, activeDocumentType),
     client: item.Customer || '',
     date: formatDate(item.InvoiceIssueDate),
     dateSortValue: getSortableDateValue(item.InvoiceIssueDate),
@@ -373,21 +375,24 @@ const Invoices = ({ initialDocumentType = 'invoice' }) => {
   // Handle select all checkbox
   const handleSelectAll = (isChecked) => {
     if (isChecked) {
-      const allIds = new Set(paginatedInvoices.map(inv => inv.id));
+      const allIds = new Set(paginatedInvoices.map(inv => inv.rowKey));
       setSelectedInvoices(allIds);
     } else {
       setSelectedInvoices(new Set());
     }
   };
 
-  const isAllSelected = paginatedInvoices.length > 0 && paginatedInvoices.every(inv => selectedInvoices.has(inv.id));
-  const selectedInvoiceRows = displayInvoices.filter(invoice => selectedInvoices.has(invoice.id));
+  const isAllSelected = paginatedInvoices.length > 0 && paginatedInvoices.every(inv => selectedInvoices.has(inv.rowKey));
+  const selectedInvoiceRows = displayInvoices.filter(invoice => selectedInvoices.has(invoice.rowKey));
   const hasSelectedStatusThree = selectedInvoiceRows.some(invoice => invoice.isStatusThree);
   const isSendDisabled = selectedInvoices.size === 0 || sendingInvoices || hasSelectedStatusThree;
 
   // Handle send action
   const handleSendInvoices = async () => {
-    const invoiceNumbers = Array.from(selectedInvoices);
+    const invoiceNumbers = selectedInvoiceRows.map(({ id, docType }) => ({
+      InvNumber: id,
+      DocType: docType
+    }));
 
     if (invoiceNumbers.length === 0) {
       snackbar.error(`Please select at least one ${documentConfig.itemLabel} to send`);
@@ -435,10 +440,10 @@ const Invoices = ({ initialDocumentType = 'invoice' }) => {
   };
 
   const handleUpdateInvoices = async () => {
-    const invoiceNumbers = selectedInvoiceRows.map(({ rawData, id }) => ({
-      InvNumber: rawData.InvoiceNumber || rawData.InvNumber || id,
+    const invoiceNumbers = selectedInvoiceRows.map(({ rawData, id, docType }) => ({
+      InvNumber: id,
       AutoIndex: rawData.AutoIndex ?? null,
-      DocType: documentConfig.docType
+      DocType: docType
     }));
 
     if (invoiceNumbers.length === 0) {
@@ -459,7 +464,7 @@ const Invoices = ({ initialDocumentType = 'invoice' }) => {
         headers: {
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ invoiceNumbers, docType: documentConfig.docType })
+        body: JSON.stringify({ invoiceNumbers })
       });
 
       const data = await response.json();
@@ -657,19 +662,22 @@ const Invoices = ({ initialDocumentType = 'invoice' }) => {
                 ) : (
                   paginatedInvoices.map((invoice, idx) => (
                     <tr
-                      key={invoice.id}
+                      key={invoice.rowKey}
                       className={invoice.status === 'Failed' ? 'row-highlight' : invoice.status === 'Error' ? 'row-warning' : ''}
                     >
                       <td className="checkbox-col">
                         <input
                           type="checkbox"
                           className="table-checkbox"
-                          checked={selectedInvoices.has(invoice.id)}
-                          onChange={() => handleCheckboxChange(invoice.id)}
+                          checked={selectedInvoices.has(invoice.rowKey)}
+                          onChange={() => handleCheckboxChange(invoice.rowKey)}
                         />
                       </td>
                       <td className="sl-no">{pageStartIndex + idx + 1}</td>
-                      <td className="font-medium">{invoice.id}</td>
+                      <td className="font-medium">
+                        {invoice.id}
+                        {invoice.docType === documentConfig.arDocType && <small className="text-secondary" title="Accounts Receivable"> AR</small>}
+                      </td>
                       <td>{invoice.client}</td>
                       <td className="text-secondary date-col">{invoice.date}</td>
                       <td className="font-medium text-right">{invoice.amount}</td>

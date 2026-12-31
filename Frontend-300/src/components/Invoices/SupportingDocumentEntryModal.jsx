@@ -125,6 +125,7 @@ const SupportingDocumentEntryModal = ({
   onClose,
   invoiceNumber,
   documentConfig,
+  docType,
   onSaved
 }) => {
   const snackbar = useSnackbar();
@@ -158,7 +159,7 @@ const SupportingDocumentEntryModal = ({
 
     Promise.all([
       apiFetch(`${documentConfig.detailsUrl}/out-document/options`),
-      apiFetch(`${documentConfig.detailsUrl}/${encodeURIComponent(invoiceNumber)}/out-document`)
+      apiFetch(`${documentConfig.detailsUrl}/${encodeURIComponent(invoiceNumber)}/out-document?docType=${docType}`)
     ])
       .then(async ([optionsResponse, documentResponse]) => {
         const optionsPayload = await optionsResponse.json();
@@ -191,7 +192,7 @@ const SupportingDocumentEntryModal = ({
         setOutDocumentForm(mapOutDocumentRecordToForm({}, invoiceNumber));
       })
       .finally(() => setIsOutDocumentLoading(false));
-  }, [documentConfig.detailsUrl, invoiceNumber, isOpen]);
+  }, [documentConfig.detailsUrl, invoiceNumber, docType, isOpen]);
 
   const handleOutDocumentFieldChange = (event) => {
     const { name, value } = event.target;
@@ -267,7 +268,7 @@ const SupportingDocumentEntryModal = ({
 
     try {
       const response = await apiFetch(
-        `${documentConfig.detailsUrl}/${encodeURIComponent(invoiceNumber)}/out-document`,
+        `${documentConfig.detailsUrl}/${encodeURIComponent(invoiceNumber)}/out-document?docType=${docType}`,
         {
           method: 'POST',
           headers: {
@@ -315,7 +316,7 @@ const SupportingDocumentEntryModal = ({
 
     try {
       const response = await apiFetch(
-        `${documentConfig.detailsUrl}/${encodeURIComponent(invoiceNumber)}/out-document/attachment?disposition=${disposition}`
+        `${documentConfig.detailsUrl}/${encodeURIComponent(invoiceNumber)}/out-document/attachment?disposition=${disposition}&docType=${docType}`
       );
 
       if (!response.ok) {
