@@ -9,8 +9,8 @@ const AR_DOCUMENT_LINES = `
 const AR_QUEUE_MATCH = `
     AR.CNTBTCH = EQ.AutoIndex
     AND AR.IDINVC = EQ.InvNumber
-    AND ((EQ.DocType = 11 AND AR.INVCSTTS = 1)
-      OR (EQ.DocType = 13 AND AR.INVCSTTS = 3))
+    AND ((EQ.DocType = 11 AND AR.TEXTTRX = 1)
+      OR (EQ.DocType = 13 AND AR.TEXTTRX = 3))
 `;
 
 // Leave incomplete entries pending until their lines are available.
@@ -119,7 +119,7 @@ const fetchArInvoiceSourceRows = async (client, docFilter) =>
         OUTER APPLY (
             SELECT TOP (1) P.DATEINVC
             FROM ARIBH P
-            WHERE EQ.DocType = 13 AND P.INVCSTTS = 1
+            WHERE EQ.DocType = 13 AND P.TEXTTRX = 1
               AND P.IDCUST = AR.IDCUST AND P.IDINVC = NULLIF(AR.INVCAPPLTO, '')
             ORDER BY P.CNTBTCH DESC, P.CNTITEM DESC
         ) Original
