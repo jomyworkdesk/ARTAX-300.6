@@ -8,7 +8,7 @@ const sendCreditNote = async ({ invoiceNumber, createdBy, docType = CREDIT_NOTE_
     taxillaService.sendGeneratedXml({
         generateXml: () => creditNoteService.getSingleCreditNoteXml(
             invoiceNumber,
-            { notifyArtaxError: true, docType }
+            { docType }
         ),
         createdBy,
         invNumber: invoiceNumber,
