@@ -1,2 +1,0 @@
-Failed to send invoice: Failed to process request: Invoice validation failed. Ref identifier: [ML23IN00000335-2026-12-12-1797070848400]. Error details: [Text=[ibr-137-ae]-Principal ID (BTAE-14) is MUST, where Invoice transaction type code [BTAE-02] is XXXXX1XX (Disclosed Agent billing).] [Text=[ibr-176-ae]-When Invoice transaction type code [BTAE-02] is XXXXX1XX (Disclosed agent billing), then the value in field Seller VAT Identifier [IBT-031] and Principal ID [BTAE-14] should not be the same.]
-

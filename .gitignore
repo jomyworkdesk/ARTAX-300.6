@@ -13,3 +13,6 @@ build/
 *.zip
 *.zip
 *.bak
+
+/send.xml
+/error.xml
