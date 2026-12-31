@@ -411,16 +411,17 @@ const fetchOeInvoiceSourceRows = async (client, docFilter) => {
             CAST(NULL AS VARCHAR(10)) AS InvoicePeriodEnd,
             CONVERT(VARCHAR(10), TRY_CONVERT(DATE, CONVERT(VARCHAR(8), CR.INVDATE), 112), 23) AS ActualDeliveryDate,
             CONVERT(VARCHAR(10), TRY_CONVERT(DATE, CONVERT(VARCHAR(8), AR.DATEDUE), 112), 23) AS InvoicePaymentDueDate,
-            CR.INSOURCURR AS InvoiceCurrencyCode,
-            CR.INHOMECURR AS TaxAccountCurrency,
+            CR.CRSOURCURR AS InvoiceCurrencyCode,
+            'AED' AS TaxAccountCurrency,
+            FX.CalculationRate,
             CASE
-                WHEN UPPER(LTRIM(RTRIM(ISNULL(CR.INSOURCURR, '')))) <> 'AED'
-                    THEN CR.INSOURCURR
+                WHEN UPPER(LTRIM(RTRIM(ISNULL(CR.CRSOURCURR, '')))) <> 'AED'
+                    THEN CR.CRSOURCURR
                 ELSE NULL
             END AS SourceCurrencyCode,
             CASE
-                WHEN UPPER(LTRIM(RTRIM(ISNULL(CR.INSOURCURR, '')))) <> 'AED'
-                    THEN CR.INHOMECURR
+                WHEN UPPER(LTRIM(RTRIM(ISNULL(CR.CRSOURCURR, '')))) <> 'AED'
+                    THEN 'AED'
                 ELSE NULL
             END AS TargetCurrencyCode,
             CAST(NULL AS VARCHAR(50)) AS TransactionCode,
@@ -432,6 +433,7 @@ const fetchOeInvoiceSourceRows = async (client, docFilter) => {
             CR.CRDETAXTOT AS InvTotTax,
             CR.CRDNET AS InvTotExcl,
             CR.CRDNETWTX AS InvTotIncl,
+            CONVERT(VARCHAR(40), CAST(CR.CRDNETWTX * FX.CalculationRate AS DECIMAL(38, 2))) AS InvoiceTotalWithTaxAed,
 
             CU1.VALUE AS BuyerElectronicAddress,
             CU2.VALUE AS BuyerElectronicSchemeId,
@@ -468,6 +470,20 @@ const fetchOeInvoiceSourceRows = async (client, docFilter) => {
             CAST(NULL AS VARCHAR(50)) AS VatCategory
         FROM E_InvoiceQueue EQ
         INNER JOIN OECRDH CR ON EQ.AutoIndex = CR.CRDUNIQ
+        CROSS APPLY (
+            SELECT CASE
+                WHEN UPPER(LTRIM(RTRIM(CR.CRSOURCURR))) = 'AED' THEN 1
+                WHEN UPPER(LTRIM(RTRIM(CR.CRHOMECURR))) = 'AED' THEN
+                    CASE WHEN CR.CRRATEREP = 2 THEN 1.0 / NULLIF(CR.CRRATE, 0) ELSE CR.CRRATE END
+                ELSE (
+                    SELECT TOP (1)
+                        CASE WHEN RATEOPER = 2 THEN 1.0 / NULLIF(RATE, 0) ELSE RATE END
+                    FROM CSCRD
+                    WHERE HOMECUR = 'AED' AND SOURCECUR = CR.CRSOURCURR
+                    ORDER BY RATEDATE DESC
+                )
+            END AS CalculationRate
+        ) FX
         LEFT JOIN ARIBH AR ON AR.IDINVC = CR.CRDNUMBER AND AR.IDCUST = CR.CUSTOMER
         LEFT JOIN OECRDHO OE1 ON CR.CRDUNIQ = OE1.CRDUNIQ AND OE1.OPTFIELD = 'CRNREASON'
         LEFT JOIN OECRDHO OE2 ON CR.CRDUNIQ = OE2.CRDUNIQ AND OE2.OPTFIELD = 'CNINVOICETYP'
@@ -551,10 +567,10 @@ const upsertInvoiceRow = async (client = db, row) => {
     const invoicePeriod = getInvoicePeriod(row.InvoiceIssueDate);
     const isInvoice = [4, 11].includes(Number(row.DocType));
     const invoiceLineId = isInvoice ? row.InvoiceLineIdentifier : null;
-    const isForeignInvoice = isInvoice && Boolean(row.SourceCurrencyCode?.trim());
-    const invoiceObjIdentifier = isForeignInvoice ? "AED" : null;
-    const invoiceDocTypeCode = isForeignInvoice ? "aedtotal-incl-vat" : null;
-    const invoiceDocDescription = isForeignInvoice ? row.InvoiceTotalWithTaxAed : null;
+    const isForeignDocument = Boolean(row.SourceCurrencyCode?.trim());
+    const invoiceObjIdentifier = isForeignDocument ? "AED" : null;
+    const invoiceDocTypeCode = isForeignDocument ? "aedtotal-incl-vat" : null;
+    const invoiceDocDescription = isForeignDocument ? row.InvoiceTotalWithTaxAed : null;
     const docAllowanceIndicator = decimals.doc_allow_percent > 0 ? "false" : null;
     const lineChargeIndicator = decimals.line_allow_percent > 0 ? false : null;
 
@@ -587,7 +603,7 @@ const upsertInvoiceRow = async (client = db, row) => {
                 target_currency_code = ${row.TargetCurrencyCode},
                 invoice_obj_identifier = COALESCE(${invoiceObjIdentifier}, invoice_obj_identifier),
                 invoice_doc_type_code = COALESCE(${invoiceDocTypeCode}, invoice_doc_type_code),
-                invocie_doc_description = CASE WHEN ${isForeignInvoice} = 1
+                invocie_doc_description = CASE WHEN ${isForeignDocument} = 1
                     THEN ${invoiceDocDescription} ELSE invocie_doc_description END,
                 invoice_txn_type_code = ${row.TransactionCode},
                 invoice_type_code = ${row.InvoiceTypeCode},
