@@ -91,7 +91,7 @@ const fetchArInvoiceSourceRows = async (client, docFilter) =>
             VAT.Value AS VatCategory,
             VAT.Value AS ItemVatCategory,
             D.RATETAX1 AS ItemVatPrice,
-            UOM.Value AS UOMCode,
+            'EA' AS UOMCode,
             1 AS ItemPriceBaseQty,
             D.AMTPRIC AS PriceExcl,
             D.AMTPRIC AS ItemGrossPrice,
@@ -144,7 +144,6 @@ const fetchArInvoiceSourceRows = async (client, docFilter) =>
         LEFT JOIN ARCUSO CU9 ON CU.IDCUST = CU9.IDCUST AND CU9.OPTFIELD = 'LEGALREGISID'
         LEFT JOIN ARCUSO CU11 ON CU.IDCUST = CU11.IDCUST AND CU11.OPTFIELD = 'LEGALREGISTR'
         LEFT JOIN ARCUSO CU12 ON CU.IDCUST = CU12.IDCUST AND CU12.OPTFIELD = 'PASSPORTISSU'
-        LEFT JOIN EM_UnitOfMeasure_UNECE UOM ON D.UNITMEAS = UOM.Mapped
         LEFT JOIN EM_VATCategoryCode VAT ON D.TAXSTTS1 = VAT.Mapped AND AR.CODETAX1 = VAT.AUTHORITY
         WHERE (${docFilter})
     `);
