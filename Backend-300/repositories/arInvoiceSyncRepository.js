@@ -81,23 +81,25 @@ const fetchArInvoiceSourceRows = async (client, docFilter) =>
             Opt.PaymentType,
 
             D.CNTLINE AS InvoiceLineIdentifier,
-            D.QTYINVC AS InvoicedQuantity,
+            COALESCE(NULLIF(D.QTYINVC, 0), 1) AS InvoicedQuantity,
             D.AMTTXBL AS LineExtensionAmount,
             D.TOTTAX AS LineTax,
             ROUND((D.AMTTXBL + D.TOTTAX) * FX.CalculationRate, 2) AS InvoiceLineAmountAed,
             ROUND(D.TOTTAX * FX.CalculationRate, 2) AS VatLineAmountAed,
-            D.TEXTDESC AS ItemName,
-            D.TEXTDESC AS ItemDescription,
+            RTRIM(GL.ACCTDESC) AS ItemName,
+            COALESCE(NULLIF(RTRIM(D.TEXTDESC), ''), RTRIM(GL.ACCTDESC)) AS ItemDescription,
             VAT.Value AS VatCategory,
             VAT.Value AS ItemVatCategory,
             D.RATETAX1 AS ItemVatPrice,
             'EA' AS UOMCode,
-            1 AS ItemPriceBaseQty,
-            D.AMTPRIC AS PriceExcl,
-            D.AMTPRIC AS ItemGrossPrice,
+            -- The price covers the full line quantity.
+            CASE WHEN D.QTYINVC > 0 THEN D.QTYINVC ELSE 1 END AS ItemPriceBaseQty,
+            D.AMTTXBL AS PriceExcl,
+            D.AMTTXBL AS ItemGrossPrice,
             NULL AS LineAllowReason
         ${AR_DOCUMENT_LINES}
         INNER JOIN E_InvoiceQueue EQ ON ${AR_QUEUE_MATCH}
+        LEFT JOIN GLAMF GL ON GL.ACCTID = D.IDACCTREV
         OUTER APPLY (
             SELECT
                 MAX(CASE WHEN O.OPTFIELD = 'INVOICETRANS' THEN O.VALUE END) AS TransactionCode,
