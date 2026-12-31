@@ -7,7 +7,7 @@ const CONFIGURE_API_URL = `${API_BASE_URL}/configure`;
 const getVatRowKey = (row) => `${String(row?.authority ?? '').trim()}::${String(row?.classCode ?? row?.id ?? '').trim()}`;
 
 const Configure = () => {
-  const [masters, setMasters] = useState({ stateMaster: false, countryMaster: false, paymentMaster: false, generalLedgerMaster: false, accountReceivableMaster: false, accountPayableMaster: false, otherInvoiceTypeMaster: false, electronicAddressSchemeMaster: false, objectIdentifierMaster: false, invoiceTransactionMaster: false, creditNoteReasonMaster: false, chargesMaster: false, tddScopeMaster: false, rcmTypeMaster: false, currencyMaster: false, unitMaster: false, vatMaster: false, exemptReasonMaster: false });
+  const [masters, setMasters] = useState({ stateMaster: false, countryMaster: false, paymentMaster: false, generalLedgerMaster: false, accountReceivableMaster: false, accountPayableMaster: false, electronicAddressSchemeMaster: false, objectIdentifierMaster: false, invoiceTransactionMaster: false, creditNoteReasonMaster: false, chargesMaster: false, tddScopeMaster: false, rcmTypeMaster: false, currencyMaster: false, unitMaster: false, vatMaster: false, exemptReasonMaster: false });
 
   // State Master
   const [stateTableData, setStateTableData] = useState([]);
@@ -30,11 +30,11 @@ const Configure = () => {
   const [isPaymentEditing, setIsPaymentEditing] = useState(false);
   const [paymentSelections, setPaymentSelections] = useState({});
 
-  // Invoice Type Master
+  // Invoice type mappings for ledger, receivable and payable groups
   const [invoiceTypeTableData, setInvoiceTypeTableData] = useState([]);
   const [invoiceTypeDropdownOptions, setInvoiceTypeDropdownOptions] = useState([]);
   const [allInvoiceTypeOptions, setAllInvoiceTypeOptions] = useState([]);
-  const [invoiceTypeGroupEditing, setInvoiceTypeGroupEditing] = useState({ 4: false, 5: false, 6: false, other: false });
+  const [invoiceTypeGroupEditing, setInvoiceTypeGroupEditing] = useState({ 4: false, 5: false, 6: false });
   const [invoiceTypeSelections, setInvoiceTypeSelections] = useState({});
 
   // Electronic Address Scheme Master
@@ -449,7 +449,6 @@ const Configure = () => {
     fetchMasters();
     fetchStateMapping();
     fetchCountryMapping();
-    fetchInvoiceTypeMapping();
     fetchCurrencyMapping();
     fetchUnitMapping();
     fetchVatMapping();
@@ -470,8 +469,6 @@ const Configure = () => {
     //   setMasters(prev => ({ ...prev, accountReceivableMaster: newValue }));
     // } else if (type === 'Account Payable Type Master') {
     //   setMasters(prev => ({ ...prev, accountPayableMaster: newValue }));
-    } else if (type === 'Other Invoice Type Master') {
-      setMasters(prev => ({ ...prev, otherInvoiceTypeMaster: newValue }));
     } else if (type === 'Electronic Address Scheme Master') {
       setMasters(prev => ({ ...prev, electronicAddressSchemeMaster: newValue }));
     } else if (type === 'Object Identifier Master') {
@@ -517,8 +514,6 @@ const Configure = () => {
       //   setMasters(prev => ({ ...prev, accountReceivableMaster: currentValue }));
       // } else if (type === 'Account Payable Type Master') {
       //   setMasters(prev => ({ ...prev, accountPayableMaster: currentValue }));
-      } else if (type === 'Other Invoice Type Master') {
-        setMasters(prev => ({ ...prev, otherInvoiceTypeMaster: currentValue }));
       } else if (type === 'Electronic Address Scheme Master') {
         setMasters(prev => ({ ...prev, electronicAddressSchemeMaster: currentValue }));
       } else if (type === 'Object Identifier Master') {
@@ -618,9 +613,6 @@ const Configure = () => {
   };
 
   const getInvoiceTypeGroupRows = (moduleId) => {
-    if (moduleId === 'other') {
-      return invoiceTypeTableData.filter(row => ![4, 5, 6].includes(row.iModule));
-    }
     return invoiceTypeTableData.filter(row => row.iModule === moduleId);
   };
 
@@ -1641,81 +1633,6 @@ const Configure = () => {
             </div>
           )}
         </div> */}
-
-        {/* OTHER INVOICE TYPE MASTER TABLE */}
-        <div className="configure-card">
-          <div className="card-header">
-            <h2>Invoice Type Master</h2>
-            {masters.otherInvoiceTypeMaster && (
-              <div className="card-actions">
-                {!invoiceTypeGroupEditing['other'] ? (
-                  <button className="btn-edit" onClick={() => setInvoiceTypeGroupEditing(prev => ({ ...prev, other: true }))}>Edit</button>
-                ) : (
-                  <>
-                    <button className="btn-cancel" onClick={() => cancelInvoiceTypeGroupEdit('other')}>Cancel</button>
-                    <button className="btn-save" onClick={() => saveInvoiceTypeMappingByGroup('other')}>Save</button>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="toggle-row">
-            <span>Do you have Invoice Type?</span>
-            <button
-              className={`toggle-btn ${masters.otherInvoiceTypeMaster ? 'active' : ''}`}
-              onClick={() => toggleMaster('Other Invoice Type Master', masters.otherInvoiceTypeMaster)}
-            >
-              <div className="toggle-slider"></div>
-            </button>
-            <span className="toggle-label">{masters.otherInvoiceTypeMaster ? 'Yes' : 'No'}</span>
-          </div>
-
-          {masters.otherInvoiceTypeMaster && (
-            <div className="table-wrapper">
-              <table className="mapping-table">
-                <thead>
-                  <tr>
-                    <th>SlNo</th>
-                    <th>Existing Master</th>
-                    <th>Status</th>
-                    <th>Mapped Master</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {getInvoiceTypeGroupRows('other').map((row, index) => (
-                    <tr key={`other-${row.id}`}>
-                      <td>{index + 1}</td>
-                      <td>{row.description}</td>
-                      <td>
-                        <span className={`status-badge ${invoiceTypeSelections[row.id] ? 'mapped' : 'not-mapped'}`}>
-                          {invoiceTypeSelections[row.id] ? 'Mapped' : 'Not Mapped'}
-                        </span>
-                      </td>
-                      <td>
-                        {invoiceTypeGroupEditing['other'] ? (
-                          <Select
-                            hideSelectedOptions
-                            options={getSelectOptions(invoiceTypeDropdownOptions, invoiceTypeSelections[row.id], invoiceTypeSelections, allInvoiceTypeOptions)}
-                            value={getSelectValue(invoiceTypeSelections[row.id], getSelectOptions(invoiceTypeDropdownOptions, invoiceTypeSelections[row.id], invoiceTypeSelections, allInvoiceTypeOptions))}
-                            onChange={(option) => handleInvoiceTypeSelectionChange(row.id, option)}
-                            isClearable={true}
-                            isSearchable={true}
-                            placeholder="Select mapping..."
-                            styles={selectStyles}
-                            menuPortalTarget={document.body}
-                          />
-                        ) : (
-                          <span>{row.mappedDisplayName || (invoiceTypeSelections[row.id] && allInvoiceTypeOptions.find(o => o.AutoIndex === invoiceTypeSelections[row.id])?.DisplayName) || '-'}</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
 
         {/* ELECTRONIC ADDRESS SCHEME MASTER TABLE */}
         {/* <div className="configure-card">
